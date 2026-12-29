@@ -1,6 +1,6 @@
 {
   "name": "gongkao-daily",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "公考日课 — 可在平板安装的每日公考学习 PWA",

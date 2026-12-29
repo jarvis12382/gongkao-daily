@@ -1,5 +1,5 @@
 const STORE_KEY = 'gongkao-daily-v1';
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const STATIC_MODE = window.__GK_STATIC__ === true;
 const AUTH_CONFIG = (() => {
   const config = window.__GK_AUTH__ || {};
@@ -68,6 +68,7 @@ const ICONS = {
   play: '<path d="M8 5l11 7-11 7z"/>',
   target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
+  practice: '<path d="M5 4h14v16H5z"/><path d="M9 8h6M9 12h6M9 16h3"/><path d="M17 15l2 2 3-3"/>',
 };
 
 const SOURCE_LINKS = {
@@ -76,6 +77,10 @@ const SOURCE_LINKS = {
   gov: 'https://www.gov.cn/zhengce/zuixin/',
   people: 'http://opinion.people.com.cn/GB/8213/49160/index.html',
   idiomRepo: 'https://github.com/daiwd233/GongKaoLearn',
+  fenbi: 'https://www.fenbi.com/',
+  fenbiIdioms: 'https://www.fenbi.com/page/fenxiaozixundetail/15/58/434398938293248',
+  fenbiCommon1: 'https://www.fenbi.com/page/fenxiaozixundetail/29/58/439669124524032',
+  fenbiCommon2: 'https://www.fenbi.com/page/fenxiaozixundetail/31/58/429008354566144',
 };
 
 const state = {
@@ -92,6 +97,7 @@ const state = {
   reader: null,
   readerTab: 'article',
   quiz: null,
+  practice: { data: null, loading: false, error: '' },
   archive: null,
   archiveOpen: false,
   openDetails: new Set(),
@@ -767,6 +773,7 @@ function parseHash() {
     const sl = ['topics', 'cases'].includes(parts[1]) ? parts[1] : 'daily';
     return { name: 'shenlun', xc: 'current', sl };
   }
+  if (parts[0] === 'practice') return { name: 'practice', xc: 'current', sl: 'daily' };
   if (parts[0] === 'me') return { name: 'me', xc: 'current', sl: 'daily' };
   return { name: 'today', xc: 'current', sl: 'daily' };
 }
@@ -800,6 +807,7 @@ function mobileNav() {
   return `<nav class="bottom-nav" aria-label="主导航">
     ${navItem('today', '今日', '#/today', 'data-action="go-today"')}
     ${navItem('xingce', '行测', '#/xingce/current')}
+    ${navItem('practice', '刷题', '#/practice')}
     ${navItem('shenlun', '申论', '#/shenlun')}
     ${navItem('me', '我的', '#/me')}
   </nav>`;
@@ -814,6 +822,7 @@ function sidebar() {
     <nav class="rail-nav" aria-label="主导航">
       ${navItem('today', '今日课业', '#/today', 'data-action="go-today"')}
       ${navItem('xingce', '行测积累', '#/xingce/current')}
+      ${navItem('practice', '刷题训练', '#/practice')}
       ${navItem('shenlun', '申论精读', '#/shenlun')}
       ${navItem('me', '我的学习', '#/me')}
     </nav>
@@ -1024,7 +1033,7 @@ function idiomCard(item, index) {
       <div class="idiom-title"><h3 class="idiom-word">${esc(item.word)}</h3>${item.pinyin ? `<span class="pinyin">${esc(item.pinyin)}</span>` : ''}</div>
       <span class="card-no">${String(index + 1).padStart(2, '0')}</span>
     </div>
-    <div class="tag-row">${item.pos ? sourcePill(item.pos) : ''}${sourcePill(item.group || '公考高频', 'tag-muted')}</div>
+    <div class="tag-row">${sourcePill(item.memorySource ? '花生1000词' : '四海词库', 'tag-muted')}${item.pos ? sourcePill(item.pos) : ''}${sourcePill(item.group || '公考高频', 'tag-muted')}</div>
     <p class="meaning-text">${esc(item.meaning)}</p>
     ${detailBlock(item.id, '看例句与近反义', content)}
     <footer class="card-foot">
@@ -1044,7 +1053,7 @@ function wordCard(item, index) {
       <div class="idiom-title"><h3 class="idiom-word">${esc(item.word)}</h3></div>
       <span class="card-no">${String(index + 1).padStart(2, '0')}</span>
     </div>
-    <div class="tag-row">${sourcePill('四海800词', 'tag-muted')}${item.group ? sourcePill(item.group, 'tag-muted') : ''}</div>
+    <div class="tag-row">${sourcePill(item.memorySource ? '花生1000词' : '四海800词', 'tag-muted')}${item.group ? sourcePill(item.group, 'tag-muted') : ''}</div>
     <p class="meaning-text">${esc(item.meaning)}</p>
     ${detailBlock(item.id, '看例句与用法', content)}
     <footer class="card-foot">
@@ -1069,7 +1078,7 @@ function commonCard(item, index) {
 
 function sourceExtra() {
   return `<div class="source-strip">
-    <div><span class="eyebrow">EXTENDED READING</span><p>成语与实词来自你提供的四海《高频成语+高频实词800词（2025下半年）》；常识讲义来自四海《常识判断讲义》，并保留公开高频词库作为补充。</p></div>
+    <div><span class="eyebrow">EXTENDED READING</span><p>成语与实词已合并你提供的花生十三《高频1000词记忆版（黑白）》与四海词库；常识讲义来自四海《常识判断讲义》，并保留公开高频词库作为补充。</p></div>
     <a class="text-btn" href="${SOURCE_LINKS.sihai}" target="_blank" rel="noopener noreferrer">四海公考官网 ${icon('external', 15)}</a>
   </div>`;
 }
@@ -1150,11 +1159,11 @@ function xingceView() {
   } else if (tab === 'annual') {
     content = state.library ? annualLibraryView() : libraryUnavailable('2026全年时政');
   } else if (tab === 'idioms') {
-    content = `<div class="module-intro"><span class="module-badge">语</span><div><strong>高频成语</strong><p>词条来自你提供的四海《高频成语+高频实词800词（2025下半年）》，每天轮换 4 个。先回忆，再展开例句与考点。</p></div></div>
+    content = `<div class="module-intro"><span class="module-badge">语</span><div><strong>高频成语</strong><p>已合并你提供的花生十三《高频1000词记忆版（黑白）》及四海词库，共 ${state.library?.counts?.idioms || '—'} 条。每天轮换 4 个，先回忆，再展开例句与考点。</p></div></div>
       <div class="library-bar"><span>今日 4 个 · 词库共 ${state.library?.counts?.idioms || '—'} 条</span><button class="btn btn-outline btn-small" type="button" data-action="open-vocab" data-type="idioms">检索全部成语 ${icon('arrow', 15)}</button></div>
       <div class="grid-2">${(data.idioms || []).map(idiomCard).join('') || '<div class="empty-state">今日成语内容暂缺。</div>'}</div>`;
   } else if (tab === 'words') {
-    content = `<div class="module-intro"><span class="module-badge">词</span><div><strong>实词辨析</strong><p>每天 2 个高频实词，侧重语义侧重和语境搭配。来自四海《高频成语+高频实词800词（2025下半年）》下册。</p></div></div>
+    content = `<div class="module-intro"><span class="module-badge">词</span><div><strong>实词辨析</strong><p>已合并你提供的花生十三《高频1000词记忆版（黑白）》及四海词库，共 ${state.library?.counts?.words || '—'} 条。每天 2 个高频实词，侧重语义侧重和语境搭配。</p></div></div>
       <div class="library-bar"><span>今日 2 个 · 词库共 ${state.library?.counts?.words || '—'} 条</span><button class="btn btn-outline btn-small" type="button" data-action="open-vocab" data-type="words">检索全部实词 ${icon('arrow', 15)}</button></div>
       <div class="grid-2">${(data.words || []).map(wordCard).join('') || '<div class="empty-state">今日实词内容暂缺。</div>'}</div>`;
   } else {
@@ -1173,6 +1182,74 @@ function xingceView() {
     <div class="subtabs" role="tablist" aria-label="行测分类">${tabs}</div>
     ${content}
     ${sourceExtra()}`;
+}
+
+function practiceView() {
+  const practice = state.practice;
+  const data = practice.data;
+  let body = '';
+  if (practice.error && !data) {
+    body = `<div class="empty-state">题库暂时无法加载：${esc(practice.error)}<button class="text-btn" type="button" data-action="retry-practice-bank">重新加载 ${icon('refresh', 14)}</button></div>`;
+  } else if (!data) {
+    body = '<div class="archive-loading">正在加载题库…</div>';
+  } else {
+    const cards = [
+      {
+        key: 'idioms', badge: '语', kicker: 'IDIOM CLICK', title: '成语刷题',
+        count: data.idioms?.length || 0,
+        desc: '从粉笔公开文章整理的真题例句中挖空，每轮随机抽取 10 道，选词后即时看释义。',
+        meta: '真题例句改编 · 干扰项为学习补充',
+      },
+      {
+        key: 'common', badge: '识', kicker: 'COMMON SENSE', title: '常识历年真题',
+        count: data.common?.length || 0,
+        desc: '来自粉笔公开常识文章中的历年国考、省考真题，保留原题、答案和解析，已去重。',
+        meta: '历年真题 · 覆盖国考 / 省考 / 联考',
+      },
+      {
+        key: 'commonPractice', badge: '练', kicker: 'EXTRA PRACTICE', title: '常识专项练习',
+        count: data.commonPractice?.length || 0,
+        desc: '基于四海常识讲义速记考点生成的核心考点匹配题，适合刷真题前热身。',
+        meta: '非真题 · 专项练习',
+      },
+    ].map((card) => `<article class="practice-card">
+      <div class="practice-top"><span class="module-badge">${card.badge}</span><span class="eyebrow">${card.kicker}</span></div>
+      <h2>${card.title}</h2>
+      <p>${card.desc}</p>
+      <div class="practice-count"><strong>${card.count}</strong><span>道可练</span><small>${card.key === 'common' ? '每轮全部' : '每轮 10 道'}</small></div>
+      <div class="practice-meta">${esc(card.meta)}</div>
+      <button class="btn btn-primary" type="button" data-action="start-practice" data-bank="${card.key}" ${card.count ? '' : 'disabled'}>${icon('play', 17)} 开始刷题</button>
+    </article>`).join('');
+    body = `<div class="practice-grid">${cards}</div>
+      <div class="practice-note">${icon('target', 17)} 答错自动进入“我的学习 · 错题本”；登录账号后会随学习记录同步。</div>`;
+  }
+  return `<header class="page-head">
+      <div><span class="eyebrow">PRACTICE · PAST EXAMS</span><h1>刷题 · 真题演练</h1><p>用真题例句和历年真题，把记住的词真正用起来。</p></div>
+      <span class="head-stamp" aria-hidden="true">刷</span>
+    </header>
+    <div class="module-intro"><span class="module-badge">刷</span><div><strong>先刷题，再回看</strong><p>成语题采用粉笔公开文章的真题例句挖空；常识题采用公开文章中的历年真题。题目均保留来源，可点开原文核对。</p></div></div>
+    ${body}
+    <div class="source-strip"><div><span class="eyebrow">SOURCE</span><p>题目内容来自粉笔公开文章，版权归粉笔及原作者所有，仅供个人学习，不用于商业用途。成语干扰项和常识专项练习为补充内容，分别标注为“真题例句改编”和“非真题”。</p></div><div class="source-practice-links"><a class="text-btn" href="${SOURCE_LINKS.fenbiIdioms}" target="_blank" rel="noopener noreferrer">成语原文 ${icon('external', 14)}</a><a class="text-btn" href="${SOURCE_LINKS.fenbiCommon1}" target="_blank" rel="noopener noreferrer">常识文章一 ${icon('external', 14)}</a><a class="text-btn" href="${SOURCE_LINKS.fenbiCommon2}" target="_blank" rel="noopener noreferrer">常识文章二 ${icon('external', 14)}</a></div></div>`;
+}
+
+async function ensurePracticeBank(force = false) {
+  if (state.practice.loading) return;
+  if (state.practice.data && !force) return;
+  state.practice.loading = true;
+  state.practice.error = '';
+  if (state.route.name === 'practice') render(true);
+  try {
+    const res = await fetch(apiUrl('/api/banks/questions', { fresh: force }));
+    if (!res.ok) throw new Error('题库加载失败');
+    const data = await res.json();
+    if (!Array.isArray(data.idioms) || !Array.isArray(data.common)) throw new Error('题库格式不完整');
+    state.practice.data = data;
+  } catch (error) {
+    state.practice.error = error.message || '题库加载失败';
+  } finally {
+    state.practice.loading = false;
+    if (state.route.name === 'practice') render(true);
+  }
 }
 
 function essayCard(item, index) {
@@ -1479,7 +1556,28 @@ function startQuiz() {
     toast('今日暂无可用题目');
     return;
   }
-  state.quiz = { questions, index: 0, selected: null, finished: false, results: {} };
+  state.quiz = { questions, index: 0, selected: null, finished: false, results: {}, source: 'daily' };
+  render(true);
+}
+
+async function startPracticeQuiz(bankKey) {
+  if (!state.practice.data) await ensurePracticeBank();
+  const bank = state.practice.data?.[bankKey];
+  if (!Array.isArray(bank) || !bank.length) {
+    toast('这个题库暂时没有题目');
+    return;
+  }
+  const limit = bankKey === 'common' ? bank.length : Math.min(10, bank.length);
+  const picked = bank.length <= limit ? [...bank] : [...bank].sort(() => Math.random() - 0.5).slice(0, limit);
+  state.quiz = {
+    questions: picked.map((question) => ({ ...question, options: [...question.options] })),
+    index: 0,
+    selected: null,
+    finished: false,
+    results: {},
+    source: 'practice',
+    bank: bankKey,
+  };
   render(true);
 }
 
@@ -1491,10 +1589,12 @@ function answerQuiz(optionIndex) {
   quiz.selected = optionIndex;
   const correct = optionIndex === question.correct;
   quiz.results[question.id] = correct ? 1 : 0;
-  const day = dayState(state.data.date, true);
-  day.quiz ||= { correct: 0, total: 0 };
-  day.quiz.total += 1;
-  if (correct) day.quiz.correct += 1;
+  if (quiz.source !== 'practice') {
+    const day = dayState(state.data.date, true);
+    day.quiz ||= { correct: 0, total: 0 };
+    day.quiz.total += 1;
+    if (correct) day.quiz.correct += 1;
+  }
   if (correct) {
     delete state.store.mistakes[question.id];
   } else {
@@ -1526,6 +1626,7 @@ function nextQuizQuestion() {
 function quizOverlay() {
   const quiz = state.quiz;
   if (!quiz) return '';
+  const isPractice = quiz.source === 'practice';
   if (quiz.finished) {
     const wrong = quiz.questions.filter((q) => quiz.results[q.id] === 0);
     const correctCount = Object.values(quiz.results).filter((value) => value === 1).length;
@@ -1534,8 +1635,8 @@ function quizOverlay() {
     return `<div class="overlay modal-overlay">
       <div class="overlay-scrim" data-action="quiz-close"></div>
       <section class="modal quiz-modal" role="dialog" aria-modal="true" aria-labelledby="quizTitle">
-        <header class="modal-head"><div><span class="eyebrow">DAILY QUIZ</span><h2 id="quizTitle">今日小测结果</h2></div><button class="icon-btn" type="button" data-action="quiz-close" aria-label="关闭">${icon('close', 20)}</button></header>
-        <div class="quiz-result"><div class="score-ring" style="--p:${score}"><strong>${score}</strong><span>分</span></div><div><p>共 ${quiz.questions.length} 题，答对 ${correctCount} 题，已答 ${answeredCount} 题。</p><p class="muted">${wrong.length ? '错题已自动收进“我的学习 · 错题本”。' : '全部答对，今天的状态很不错。'}</p></div></div>
+        <header class="modal-head"><div><span class="eyebrow">${isPractice ? 'PRACTICE RESULT' : 'DAILY QUIZ'}</span><h2 id="quizTitle">${isPractice ? '刷题结果' : '今日小测结果'}</h2></div><button class="icon-btn" type="button" data-action="quiz-close" aria-label="关闭">${icon('close', 20)}</button></header>
+        <div class="quiz-result"><div class="score-ring" style="--p:${score}"><strong>${score}</strong><span>分</span></div><div><p>共 ${quiz.questions.length} 题，答对 ${correctCount} 题，已答 ${answeredCount} 题。</p><p class="muted">${wrong.length ? '错题已自动收进“我的学习 · 错题本”。' : isPractice ? '本轮全部答对，继续保持。' : '全部答对，今天的状态很不错。'}</p></div></div>
         ${wrong.length ? `<div class="wrong-list">${wrong.map((q) => `<div class="wrong-item"><b>${esc(q.prompt)}</b><p>正确答案：${esc(q.options[q.correct])}</p></div>`).join('')}</div>` : ''}
         <div class="modal-actions"><button class="btn btn-outline" type="button" data-action="quiz-retry">再测一次</button><button class="btn btn-primary" type="button" data-action="quiz-close">完成</button></div>
       </section>
@@ -1554,13 +1655,14 @@ function quizOverlay() {
       <span class="option-letter">${String.fromCharCode(65 + index)}</span><span class="option-text">${esc(option)}</span>${quiz.selected !== null && index === question.correct ? icon('check', 18) : ''}
     </button>`;
   }).join('');
-  const explanation = quiz.selected === null ? '' : `<div class="quiz-explain ${quiz.selected === question.correct ? 'is-correct' : ''}"><b>${quiz.selected === question.correct ? '回答正确' : '再记一遍'}</b><p>${esc(question.explain)}</p></div>`;
+  const explanation = quiz.selected === null ? '' : `<div class="quiz-explain ${quiz.selected === question.correct ? 'is-correct' : ''}"><b>${quiz.selected === question.correct ? '回答正确' : '再记一遍'}</b><p>${esc(question.explain).replace(/\n/g, '<br>')}</p></div>`;
   return `<div class="overlay modal-overlay">
     <div class="overlay-scrim" data-action="quiz-close"></div>
     <section class="modal quiz-modal" role="dialog" aria-modal="true" aria-labelledby="quizTitle">
-      <header class="modal-head"><div><span class="eyebrow">DAILY QUIZ · ${typeLabel}</span><h2 id="quizTitle">第 ${quiz.index + 1} / ${quiz.questions.length} 题</h2></div><button class="icon-btn" type="button" data-action="quiz-close" aria-label="关闭">${icon('close', 20)}</button></header>
+      <header class="modal-head"><div><span class="eyebrow">${isPractice ? 'PRACTICE' : 'DAILY QUIZ'} · ${typeLabel}</span><h2 id="quizTitle">第 ${quiz.index + 1} / ${quiz.questions.length} 题</h2></div><button class="icon-btn" type="button" data-action="quiz-close" aria-label="关闭">${icon('close', 20)}</button></header>
       <div class="quiz-progress"><i style="width:${Math.round(((quiz.index + (quiz.selected !== null ? 1 : 0)) / quiz.questions.length) * 100)}%"></i></div>
-      <h3 class="quiz-question">${esc(question.prompt)}</h3>
+      <h3 class="quiz-question">${esc(question.prompt).replace(/\n/g, '<br>')}</h3>
+      ${question.source ? `<p class="quiz-source">${icon('archive', 14)} ${esc(question.source)}</p>` : ''}
       <div class="quiz-options">${optionButtons}</div>
       ${explanation}
       <div class="modal-actions"><button class="btn btn-primary" type="button" data-action="quiz-next" ${quiz.selected === null ? 'disabled' : ''}>${quiz.index + 1 >= quiz.questions.length ? '查看结果' : '下一题'} ${icon('arrow', 16)}</button></div>
@@ -1598,7 +1700,7 @@ function vocabItemHTML(item) {
       <div><span>反义</span><p>${item.antonyms?.length ? esc(item.antonyms.join(' / ')) : '—'}</p></div>
     </div>` : ''}`;
   return `<article class="vocab-item">
-    <div class="vocab-item-head"><div><h4>${esc(item.word)}</h4>${item.pinyin ? `<span class="pinyin">${esc(item.pinyin)}</span>` : ''}</div><div class="tag-row">${item.pos ? sourcePill(item.pos) : ''}${item.group ? sourcePill(item.group, 'tag-muted') : ''}</div></div>
+    <div class="vocab-item-head"><div><h4>${esc(item.word)}</h4>${item.pinyin ? `<span class="pinyin">${esc(item.pinyin)}</span>` : ''}</div><div class="tag-row">${item.memorySource ? sourcePill('花生1000词', 'tag-muted') : ''}${item.pos ? sourcePill(item.pos) : ''}${item.group ? sourcePill(item.group, 'tag-muted') : ''}</div></div>
     <p class="vocab-meaning">${esc(item.meaning)}</p>
     ${details ? `<details class="topic-details"><summary><span>例句与辨析</span><small>点击展开 / 收起</small></summary><div class="vocab-details">${details}</div></details>` : ''}
   </article>`;
@@ -1632,7 +1734,7 @@ function vocabOverlay() {
         <label class="vocab-search">${icon('search', 17)}<input id="vocabSearch" type="search" placeholder="${vocab.type === 'idioms' ? '搜索成语、释义、近义词…' : '搜索实词、释义或词组…'}" value="${esc(vocab.query)}" autocomplete="off" /></label>
         <span class="vocab-count">共 <b id="vocabCount">${matches.length}</b> 条</span>
       </div>
-      <p class="modal-note">词条来自四海《高频成语+高频实词800词（2025下半年）》，共 ${vocab.items.length} 条可检索内容。输入关键词即可筛选。</p>
+      <p class="modal-note">词条已合并你提供的花生十三《高频1000词记忆版（黑白）》与四海词库，共 ${vocab.items.length} 条可检索内容。输入关键词即可筛选。</p>
       <div class="vocab-list" id="vocabList">${shown.length ? shown.map(vocabItemHTML).join('') : '<div class="empty-state">没有找到匹配词条，换个关键词试试。</div>'}</div>
       <div class="vocab-more-row"><button id="vocabMore" class="btn btn-outline btn-small" type="button" data-action="vocab-more" ${matches.length <= shown.length ? 'hidden' : ''}>显示更多词条</button></div>`;
   }
@@ -1804,9 +1906,11 @@ function meView() {
         <a href="${SOURCE_LINKS.people}" target="_blank" rel="noopener noreferrer">人民网 · 人民日报重要言论库 ${icon('external', 14)}</a>
         <a href="${SOURCE_LINKS.sihai}" target="_blank" rel="noopener noreferrer">四海公考官网 ${icon('external', 14)}</a>
         <a href="${SOURCE_LINKS.sihaiApp}" target="_blank" rel="noopener noreferrer">四海公考 APP 下载 ${icon('external', 14)}</a>
+        <a href="${SOURCE_LINKS.fenbiIdioms}" target="_blank" rel="noopener noreferrer">粉笔 · 成语真题例句 ${icon('external', 14)}</a>
+        <a href="${SOURCE_LINKS.fenbiCommon1}" target="_blank" rel="noopener noreferrer">粉笔 · 常识判断秒杀技巧 ${icon('external', 14)}</a>
         <a href="${SOURCE_LINKS.idiomRepo}" target="_blank" rel="noopener noreferrer">公开词表补充来源（开源） ${icon('external', 14)}</a>
       </div>
-      <p class="panel-copy">公考日课是个人学习工具，与四海公考无隶属关系。你提供的三份四海 PDF 与《2027飞扬申论案例图谱》已整理为本机离线学习内容，仅用于个人学习，请勿二次传播或商用；应用不会主动抓取付费课程。时政、申论及 2026 年度时政资料来自公开权威来源，版权归原作者及媒体所有。</p>
+      <p class="panel-copy">公考日课是个人学习工具，与四海公考、粉笔均无隶属关系。你提供的花生十三《高频1000词记忆版（黑白）》、三份四海 PDF 与《2027飞扬申论案例图谱》已整理为学习内容；刷题内容来自粉笔公开文章，仅用于个人学习，请勿二次传播或商用；应用不会主动抓取付费课程。时政、申论及 2026 年度时政资料来自公开权威来源，版权归原作者及媒体所有。</p>
       <div class="sources-foot"><span>公考日课 v${VERSION} · 本机学习数据</span><button class="text-btn danger" type="button" data-action="clear-progress">清除本机学习记录</button></div>
     </section>`;
 }
@@ -1814,6 +1918,7 @@ function meView() {
 function mainContent() {
   if (state.route.name === 'xingce') return xingceView();
   if (state.route.name === 'shenlun') return shenlunView();
+  if (state.route.name === 'practice') return practiceView();
   if (state.route.name === 'me') return meView();
   return todayView();
 }
@@ -2161,6 +2266,12 @@ async function handleClick(event) {
     case 'open-quiz':
       startQuiz();
       break;
+    case 'start-practice':
+      await startPracticeQuiz(target.dataset.bank);
+      break;
+    case 'retry-practice-bank':
+      await ensurePracticeBank(true);
+      break;
     case 'quiz-answer':
       answerQuiz(Number(target.dataset.index));
       break;
@@ -2172,8 +2283,12 @@ async function handleClick(event) {
       render(true);
       break;
     case 'quiz-retry':
-      state.quiz = null;
-      startQuiz();
+      {
+        const practiceBank = state.quiz?.source === 'practice' ? state.quiz.bank : null;
+        state.quiz = null;
+        if (practiceBank) await startPracticeQuiz(practiceBank);
+        else startQuiz();
+      }
       break;
     case 'open-archive':
       await openArchive();
@@ -2353,6 +2468,7 @@ function bindEvents() {
     state.openDetails.clear();
     render(false);
     window.scrollTo(0, 0);
+    if (state.route.name === 'practice') ensurePracticeBank();
   });
   window.addEventListener('online', () => {
     state.online = true;
@@ -2405,6 +2521,7 @@ async function boot() {
     }
   }
   await initialLoad();
+  if (state.route.name === 'practice') ensurePracticeBank();
   if (AUTH_CONFIG) initializeAuth();
 }
 

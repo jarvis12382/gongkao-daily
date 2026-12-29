@@ -17,6 +17,7 @@ const BANK_FILES = {
   annual: 'annual.json',
   topics: 'topics.json',
   cases: 'cases.json',
+  questions: 'questions.json',
 };
 const readJson = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
 

@@ -18,6 +18,7 @@ const BANK_FILES = {
   annual: 'annual.json',
   topics: 'topics.json',
   cases: 'cases.json',
+  questions: 'questions.json',
 };
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '0.0.0.0';

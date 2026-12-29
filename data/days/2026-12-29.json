@@ -2,7 +2,7 @@
   "date": "2026-12-29",
   "weekday": "星期二",
   "issueNo": 1,
-  "updatedAt": "2026-12-29T06:50:12.581Z",
+  "updatedAt": "2026-12-29T07:45:27.012Z",
   "currentAffairs": [
     {
       "id": "gov:7089847",
@@ -174,7 +174,12 @@
       "group": "中华文明传统文化",
       "source": "四海《高频成语+高频实词800词（2025下半年）》",
       "book": "上册",
-      "page": 8
+      "page": 8,
+      "memoryGroup": "中华文明传统文化",
+      "memorySubgroup": "中华文明传统文化",
+      "memoryPage": 1,
+      "memoryPart": "成语",
+      "memorySource": "花生十三《高频1000词记忆版（黑白）》"
     },
     {
       "id": "sh-idiom-002",
@@ -194,7 +199,12 @@
       "group": "中华文明传统文化",
       "source": "四海《高频成语+高频实词800词（2025下半年）》",
       "book": "上册",
-      "page": 8
+      "page": 8,
+      "memoryGroup": "中华文明传统文化",
+      "memorySubgroup": "中华文明传统文化",
+      "memoryPage": 1,
+      "memoryPart": "成语",
+      "memorySource": "花生十三《高频1000词记忆版（黑白）》"
     },
     {
       "id": "sh-idiom-003",
@@ -220,7 +230,12 @@
       "group": "中华文明传统文化",
       "source": "四海《高频成语+高频实词800词（2025下半年）》",
       "book": "上册",
-      "page": 8
+      "page": 8,
+      "memoryGroup": "中华文明传统文化",
+      "memorySubgroup": "中华文明传统文化",
+      "memoryPage": 1,
+      "memoryPart": "成语",
+      "memorySource": "花生十三《高频1000词记忆版（黑白）》"
     },
     {
       "id": "sh-idiom-004",
@@ -240,7 +255,12 @@
       "group": "中华文明传统文化",
       "source": "四海《高频成语+高频实词800词（2025下半年）》",
       "book": "上册",
-      "page": 9
+      "page": 9,
+      "memoryGroup": "中华文明传统文化",
+      "memorySubgroup": "中华文明传统文化",
+      "memoryPage": 1,
+      "memoryPart": "成语",
+      "memorySource": "花生十三《高频1000词记忆版（黑白）》"
     }
   ],
   "words": [
@@ -257,7 +277,12 @@
       "group": "“雕刻”和“绘画”",
       "source": "四海《高频成语+高频实词800词（2025下半年）》",
       "book": "下册",
-      "page": 135
+      "page": 135,
+      "memoryGroup": "“雕刻”和“绘画”",
+      "memorySubgroup": "雕刻（具象与抽象分化）",
+      "memoryPage": 35,
+      "memoryPart": "实词",
+      "memorySource": "花生十三《高频1000词记忆版（黑白）》"
     },
     {
       "id": "sh-word-002",
@@ -272,7 +297,12 @@
       "group": "“雕刻”和“绘画”",
       "source": "四海《高频成语+高频实词800词（2025下半年）》",
       "book": "下册",
-      "page": 135
+      "page": 135,
+      "memoryGroup": "“雕刻”和“绘画”",
+      "memorySubgroup": "雕刻（具象与抽象分化）",
+      "memoryPage": 35,
+      "memoryPart": "实词",
+      "memorySource": "花生十三《高频1000词记忆版（黑白）》"
     }
   ],
   "commonSense": [
@@ -495,8 +525,8 @@
     },
     "notes": [],
     "banks": {
-      "idioms": 942,
-      "words": 117,
+      "idioms": 1046,
+      "words": 154,
       "commonSense": 323
     },
     "rotation": {

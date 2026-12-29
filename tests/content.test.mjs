@@ -13,6 +13,8 @@ test('离线词库完整且可用于每日轮换', async () => {
   const common = await readJson('data', 'banks', 'common-sense.json');
   assert.ok(idioms.length >= 700, `成语数量不足：${idioms.length}`);
   assert.ok(words.length >= 100, `实词数量不足：${words.length}`);
+  assert.equal(idioms.filter((item) => item.memorySource).length, 839, '花生十三成语记忆条数不正确');
+  assert.equal(words.filter((item) => item.memorySource).length, 151, '花生十三实词记忆条数不正确');
   assert.ok(common.length >= 250, `常识数量不足：${common.length}`);
   assert.equal(new Set(idioms.map((item) => item.word)).size, idioms.length, '成语词条重复');
   assert.equal(new Set(words.map((item) => item.word)).size, words.length, '实词词条重复');
@@ -25,7 +27,31 @@ test('离线词库完整且可用于每日轮换', async () => {
     assert.ok(item.id && item.category && item.title && item.point && typeof item.trap === 'string', '常识字段缺失');
   }
   for (const item of words) {
-    assert.ok(item.id && item.word && item.meaning && item.example, '实词字段缺失');
+    assert.ok(item.id && item.word && item.meaning, '实词字段缺失');
+    if (!item.memorySource || item.example) assert.ok(item.example, '实词例句缺失');
+    if (item.memorySource) assert.ok(item.memoryGroup && item.memorySubgroup && item.memoryPage, '实词记忆分组缺失');
+  }
+});
+
+test('成语与常识刷题题库完整、可作答', async () => {
+  const questions = await readJson('data', 'banks', 'questions.json');
+  assert.equal(questions.idioms.length, 84);
+  assert.equal(questions.common.length, 9);
+  assert.equal(questions.commonPractice.length, 60);
+  assert.equal(new Set(questions.common.map((item) => item.prompt)).size, 9, '常识真题重复');
+  assert.equal(questions.commonPractice.every((item) => item.sourceKind === '非真题专项练习'), true);
+  assert.ok(questions.sources.every((item) => /fenbi\.com/.test(item.url)));
+  for (const group of ['idioms', 'common', 'commonPractice']) {
+    for (const item of questions[group]) {
+      assert.ok(item.id && item.prompt && item.explain && item.source && item.sourceUrl, `题目字段缺失：${group}`);
+      assert.equal(item.options.length, 4, `选项数量错误：${item.id}`);
+      assert.equal(new Set(item.options).size, 4, `选项重复：${item.id}`);
+      assert.ok(item.correct >= 0 && item.correct < 4, `答案索引错误：${item.id}`);
+    }
+  }
+  for (const item of questions.idioms) {
+    assert.ok(item.prompt.includes('________'), `成语题干缺少横线：${item.id}`);
+    assert.equal(item.options[item.correct].length, 4, `成语答案字数错误：${item.id}`);
   }
 });
 

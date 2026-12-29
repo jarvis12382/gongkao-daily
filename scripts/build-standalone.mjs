@@ -15,7 +15,7 @@ const files = (await fs.readdir(path.join(ROOT, 'data', 'days')))
   .sort();
 if (!files.length) throw new Error('data/days 下没有可用的一期内容');
 const today = await readJson(path.join(ROOT, 'data', 'days', files.at(-1)));
-const [annual, topics, lecture, cases, idioms, words, commonSense] = await Promise.all([
+const [annual, topics, lecture, cases, idioms, words, commonSense, questions] = await Promise.all([
   readJson(path.join(BANKS, 'annual.json')),
   readJson(path.join(BANKS, 'topics.json')),
   readJson(path.join(BANKS, 'lecture.json')),
@@ -23,6 +23,7 @@ const [annual, topics, lecture, cases, idioms, words, commonSense] = await Promi
   readJson(path.join(BANKS, 'idioms.json')),
   readJson(path.join(BANKS, 'words.json')),
   readJson(path.join(BANKS, 'common-sense.json')),
+  readJson(path.join(BANKS, 'questions.json')),
 ]);
 const library = {
   annual,
@@ -34,7 +35,7 @@ const library = {
 const embedded = {
   today,
   library,
-  banks: { idioms, words, 'common-sense': commonSense },
+  banks: { idioms, words, 'common-sense': commonSense, questions },
 };
 const dataScript = `<script>
 window.__GK_OFFLINE__ = ${JSON.stringify(embedded).replace(/</g, '\\u003c')};
