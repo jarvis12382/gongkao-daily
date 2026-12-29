@@ -1,0 +1,48 @@
+{
+  "name": "公考日课 · 每日行测与申论",
+  "short_name": "公考日课",
+  "description": "每天更新的行测时政、成语、常识与人民日报申论精读，支持离线使用。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "/#/today",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4efe5",
+  "theme_color": "#8f2f25",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "今日时政",
+      "short_name": "时政",
+      "url": "/#/xingce/current",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "申论精读",
+      "short_name": "申论",
+      "url": "/#/shenlun",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

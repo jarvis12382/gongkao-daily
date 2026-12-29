@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const readJson = async (...parts) => JSON.parse(await fs.readFile(path.join(ROOT, ...parts), 'utf8'));
+
+test('离线词库完整且可用于每日轮换', async () => {
+  const idioms = await readJson('data', 'banks', 'idioms.json');
+  const words = await readJson('data', 'banks', 'words.json');
+  const common = await readJson('data', 'banks', 'common-sense.json');
+  assert.ok(idioms.length >= 700, `成语数量不足：${idioms.length}`);
+  assert.ok(words.length >= 100, `实词数量不足：${words.length}`);
+  assert.ok(common.length >= 250, `常识数量不足：${common.length}`);
+  assert.equal(new Set(idioms.map((item) => item.word)).size, idioms.length, '成语词条重复');
+  assert.equal(new Set(words.map((item) => item.word)).size, words.length, '实词词条重复');
+  assert.equal(new Set(common.map((item) => item.id)).size, common.length, '常识 ID 重复');
+  for (const item of idioms) {
+    assert.ok(item.id && item.word && item.meaning, '成语字段缺失');
+    assert.ok(Array.isArray(item.synonyms) && Array.isArray(item.antonyms));
+  }
+  for (const item of common) {
+    assert.ok(item.id && item.category && item.title && item.point && typeof item.trap === 'string', '常识字段缺失');
+  }
+  for (const item of words) {
+    assert.ok(item.id && item.word && item.meaning && item.example, '实词字段缺失');
+  }
+});
+
+test('2026全年时政、常考专题与常识讲义完整', async () => {
+  const annual = await readJson('data', 'banks', 'annual.json');
+  const topics = await readJson('data', 'banks', 'topics.json');
+  const lecture = await readJson('data', 'banks', 'lecture.json');
+  const cases = await readJson('data', 'banks', 'cases.json');
+  assert.equal(annual.months.length, 12);
+  assert.deepEqual(annual.months.map((month) => month.month), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.ok(annual.months.every((month) => month.events.length >= 3));
+  assert.equal(annual.highlights.domestic.length, 10);
+  assert.equal(annual.highlights.international.length, 10);
+  assert.equal(topics.topics.length, 2);
+  for (const topic of topics.topics) {
+    assert.ok(topic.title && topic.summary && topic.points.length >= 6 && topic.shenlun.length >= 4 && topic.quotes.length >= 2 && topic.sources.length >= 2);
+  }
+  assert.equal(lecture.chapters.length, 4);
+  const noteCount = lecture.chapters.reduce((sum, chapter) => sum + chapter.sections.reduce((sectionSum, section) => sectionSum + section.blocks.reduce((blockSum, block) => blockSum + block.notes.length, 0), 0), 0);
+  assert.ok(noteCount >= 2000, `讲义笔记数量不足：${noteCount}`);
+  assert.equal(cases.chapters.length, 8);
+  assert.equal(cases.chapters.reduce((sum, chapter) => sum + chapter.sections.length, 0), 65);
+  assert.equal(cases.chapters.reduce((sum, chapter) => sum + chapter.sections.reduce((sectionSum, section) => sectionSum + section.cases.length, 0), 0), 650);
+  assert.ok(cases.chapters.every((chapter) => chapter.sections.every((section) => section.cases.length === 10 && section.notes)));
+});
+
+test('最近一期内容结构与来源链接完整', async () => {
+  const files = (await fs.readdir(path.join(ROOT, 'data', 'days')))
+    .filter((name) => /^\d{4}-\d{2}-\d{2}\.json$/.test(name))
+    .sort();
+  assert.ok(files.length, '还没有生成任何一期内容');
+  const issue = await readJson('data', 'days', files.at(-1));
+  assert.match(issue.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(issue.weekday.startsWith('星期'), true);
+  assert.ok(issue.issueNo >= 1);
+  assert.equal(issue.idioms.length, 4);
+  assert.equal(issue.words.length, 2);
+  assert.equal(issue.commonSense.length, 4);
+  assert.ok(issue.currentAffairs.length >= 1, '缺少时政内容');
+  assert.ok(issue.essays.length >= 1, '缺少申论内容');
+  for (const item of issue.currentAffairs) {
+    assert.ok(item.id && item.title && item.summary && item.points.length && /^https:\/\/www\.gov\.cn\//.test(item.url));
+  }
+  for (const item of issue.essays) {
+    assert.ok(item.id && item.title && item.author && item.thesis && item.golden.length);
+    assert.ok(item.paragraphs.length >= 3, '评论正文过短');
+    assert.ok(item.paragraphs.join('').length > 500, '评论正文不完整');
+    assert.ok(item.prompt.includes('议论文'));
+    assert.match(item.url, /^http:\/\/opinion\.people\.com\.cn\//);
+  }
+  assert.equal(issue.stats.total, issue.currentAffairs.length + issue.idioms.length + issue.words.length + issue.commonSense.length + issue.essays.length);
+});
+
+test('PWA 静态资源齐备', async () => {
+  const manifest = await readJson('public', 'manifest.webmanifest');
+  assert.equal(manifest.short_name, '公考日课');
+  assert.equal(manifest.display, 'standalone');
+  for (const icon of manifest.icons) {
+    await fs.access(path.join(ROOT, 'public', icon.src));
+  }
+  for (const file of ['index.html', 'app.js', 'styles.css', 'sw.js', 'icons/apple-touch-icon.png']) {
+    await fs.access(path.join(ROOT, 'public', file));
+  }
+});
