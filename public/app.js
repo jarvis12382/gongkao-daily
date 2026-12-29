@@ -832,7 +832,7 @@ function sidebar() {
     </div>
     <div class="rail-foot">
       <span class="rail-dot"></span>
-      <span>每日 06:35 更新<br>当前第 ${state.data?.issueNo || '—'} 期</span>
+      <span>每日约 06:35 更新<br>当前第 ${state.data?.issueNo || '—'} 期</span>
     </div>
   </aside>`;
 }
@@ -988,7 +988,7 @@ function todayView() {
     </section>
   </div>
   <div class="home-foot">
-    <span>${icon('clock', 15)} 每天 06:35 自动更新，也可随时点击右上角刷新</span>
+    <span>${icon('clock', 15)} 每天约 06:35、12:35、18:35 更新，也可随时点击右上角刷新</span>
     <a href="#/me">查看资料来源与设置 ${icon('arrow', 14)}</a>
   </div>`;
 }
@@ -1759,7 +1759,7 @@ function archiveOverlay() {
           <span class="archive-counts">时政 ${day.stats?.currentAffairs || 0} · 申论 ${day.stats?.essays || 0}<i>${icon('arrow', 16)}</i></span>
         </button>`).join('') : '<div class="empty-state">还没有往期内容，明天再来看看。</div>') : '<div class="archive-loading">正在整理往期…</div>'}
       </div>
-      <p class="modal-note">每天 06:35 自动生成新一期。往期内容同样支持离线缓存后阅读。</p>
+      <p class="modal-note">每天约 06:35 自动生成新一期。往期内容同样支持离线缓存后阅读。</p>
     </section>
   </div>`;
 }
@@ -1886,7 +1886,7 @@ function meView() {
       </section>
       <section class="panel setting-panel">
         <div class="panel-head"><span class="eyebrow">SYNC & BACKUP</span><h2>更新与备份</h2></div>
-        <p class="panel-copy">每天 06:35、12:35、18:35 自动更新。学习进度和作答保存在当前设备，可导出备份。</p>
+        <p class="panel-copy">每天约 06:35、12:35、18:35 自动更新（GitHub 定时任务可能延迟）。学习进度和作答保存在当前设备，可导出备份。</p>
         <div class="button-row"><button class="btn btn-outline btn-small" type="button" data-action="refresh">${icon('refresh', 16)} 检查更新</button><button class="btn btn-outline btn-small" type="button" data-action="export">${icon('download', 16)} 导出备份</button><button class="btn btn-outline btn-small" type="button" data-action="import">${icon('upload', 16)} 导入备份</button></div>
       </section>
       <section class="panel setting-panel install-panel">
@@ -2085,7 +2085,7 @@ async function refreshContent({ silent = false } = {}) {
         toast(
           changed
             ? `已更新到最新一期（${shortDate(issue.date)}）`
-            : '当前已是最新一期，云端每天 06:35、12:35、18:35 自动更新',
+            : '当前已是最新一期，云端每天约 06:35、12:35、18:35 自动更新',
         );
       }
       return;

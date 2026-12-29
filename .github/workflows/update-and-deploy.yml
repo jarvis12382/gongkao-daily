@@ -2,10 +2,18 @@ name: 每日更新并发布网页
 
 on:
   schedule:
-    # GitHub Actions 使用 UTC。对应北京时间 06:35、12:35、18:35。
+    # GitHub Actions 使用 UTC。主任务对应北京时间 06:35、12:35、18:35。
+    # GitHub 的 schedule 可能延迟甚至丢弃；每个主任务后再安排两个补跑窗口。
+    # 正常情况下的补跑会被“距上次更新不足 55 分钟则跳过”的判断过滤。
     - cron: '35 22 * * *'
+    - cron: '52 22 * * *'
+    - cron: '12 23 * * *'
     - cron: '35 4 * * *'
+    - cron: '52 4 * * *'
+    - cron: '12 5 * * *'
     - cron: '35 10 * * *'
+    - cron: '52 10 * * *'
+    - cron: '12 11 * * *'
   workflow_dispatch:
 
 permissions:
@@ -27,22 +35,32 @@ jobs:
       - name: 检出项目
         uses: actions/checkout@v4
 
+      - name: 判断是否到更新窗口
+        id: guard
+        run: |
+          node -e "const fs=require('fs');const state=JSON.parse(fs.readFileSync('data/state.json','utf8'));const age=Date.now()-new Date(state.lastUpdate||0).getTime();const due=process.env.GITHUB_EVENT_NAME!=='schedule'||age>55*60*1000;console.log('lastUpdate='+state.lastUpdate+' ageMinutes='+Math.round(age/60000)+' due='+due);fs.appendFileSync(process.env.GITHUB_OUTPUT,'due='+due+'\n')"
+
       - name: 准备 Node.js
+        if: steps.guard.outputs.due == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
       - name: 检查资料
+        if: steps.guard.outputs.due == 'true'
         run: npm test
 
       - name: 抓取今天的最新时政和申论
+        if: steps.guard.outputs.due == 'true'
         run: npm run update
         continue-on-error: true
 
       - name: 生成云端网页
+        if: steps.guard.outputs.due == 'true'
         run: npm run build:static
 
       - name: 保存每日新内容
+        if: steps.guard.outputs.due == 'true'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -53,19 +71,23 @@ jobs:
           fi
 
       - name: 保持 Supabase 账号服务活跃
+        if: steps.guard.outputs.due == 'true'
         run: |
           curl --fail --silent --show-error --max-time 20 \
             -H "apikey: sb_publishable_PRebAhvAkLcHVNJeS0jyuQ_ZcmwCYz9" \
             "https://izpsqoldbaacahgoonnm.supabase.co/auth/v1/health" > /dev/null || true
 
       - name: 配置 GitHub Pages
+        if: steps.guard.outputs.due == 'true'
         uses: actions/configure-pages@v5
 
       - name: 上传网页
+        if: steps.guard.outputs.due == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist/site
 
       - name: 发布到公网
         id: deployment
+        if: steps.guard.outputs.due == 'true'
         uses: actions/deploy-pages@v4
