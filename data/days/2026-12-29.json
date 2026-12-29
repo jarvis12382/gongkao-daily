@@ -2,7 +2,7 @@
   "date": "2026-12-29",
   "weekday": "星期二",
   "issueNo": 1,
-  "updatedAt": "2026-12-29T10:51:17.771Z",
+  "updatedAt": "2026-12-29T10:59:09.749Z",
   "currentAffairs": [
     {
       "id": "gov:7089847",
@@ -523,13 +523,7 @@
       "currentAffairs": false,
       "essays": false
     },
-    "notes": [
-      "时政来源暂时不可用：抓取失败 https://www.gov.cn/zhengce/zuixin/ZUIXINZHENGCE.json：fetch failed",
-      "人民时评列表抓取失败",
-      "评论员观察列表抓取失败",
-      "人民论坛列表抓取失败",
-      "金台随笔列表抓取失败"
-    ],
+    "notes": [],
     "banks": {
       "idioms": 1046,
       "words": 154,
