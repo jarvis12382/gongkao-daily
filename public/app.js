@@ -1,6 +1,14 @@
 const STORE_KEY = 'gongkao-daily-v1';
-const VERSION = '1.2.0';
+const VERSION = '1.4.0';
 const STATIC_MODE = window.__GK_STATIC__ === true;
+const AUTH_CONFIG = (() => {
+  const config = window.__GK_AUTH__ || {};
+  const url = String(config.url || '').replace(/\/+$/, '');
+  const anonKey = String(config.anonKey || '');
+  return url && anonKey ? { url, anonKey } : null;
+})();
+const AUTH_SESSION_KEY = 'gongkao-auth-v1';
+const AUTH_SYNC_KEY = 'gongkao-sync-v1';
 
 function apiUrl(path, { fresh = false } = {}) {
   if (!STATIC_MODE) return path;
@@ -92,6 +100,19 @@ const state = {
   online: navigator.onLine,
   bootError: '',
   booted: false,
+  auth: {
+    session: null,
+    user: null,
+    busy: false,
+    syncing: false,
+    ready: false,
+    error: '',
+    message: '',
+    email: '',
+    lastSyncAt: '',
+    syncTimer: null,
+    syncAgain: false,
+  },
 };
 
 function defaultStore() {
@@ -102,6 +123,20 @@ function defaultStore() {
     settings: { theme: 'paper', font: 'md', examDate: '' },
     drafts: {},
     mistakes: {},
+  };
+}
+
+function normalizeStore(raw) {
+  if (!raw || typeof raw !== 'object') return defaultStore();
+  const base = defaultStore();
+  return {
+    ...base,
+    ...raw,
+    days: raw.days && typeof raw.days === 'object' ? raw.days : {},
+    favs: raw.favs && typeof raw.favs === 'object' ? raw.favs : {},
+    drafts: raw.drafts && typeof raw.drafts === 'object' ? raw.drafts : {},
+    mistakes: raw.mistakes && typeof raw.mistakes === 'object' ? raw.mistakes : {},
+    settings: { ...base.settings, ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}) },
   };
 }
 
@@ -165,29 +200,508 @@ function daysBetween(from, to) {
 
 function loadStore() {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-    if (!raw || typeof raw !== 'object') return defaultStore();
-    const base = defaultStore();
-    return {
-      ...base,
-      ...raw,
-      days: raw.days && typeof raw.days === 'object' ? raw.days : {},
-      favs: raw.favs && typeof raw.favs === 'object' ? raw.favs : {},
-      drafts: raw.drafts && typeof raw.drafts === 'object' ? raw.drafts : {},
-      mistakes: raw.mistakes && typeof raw.mistakes === 'object' ? raw.mistakes : {},
-      settings: { ...base.settings, ...(raw.settings || {}) },
-    };
+    return normalizeStore(JSON.parse(localStorage.getItem(STORE_KEY) || 'null'));
   } catch {
     return defaultStore();
   }
 }
 
-function saveStore() {
+function storeHasProgress(store) {
+  const normalized = normalizeStore(store);
+  return ['days', 'favs', 'drafts', 'mistakes'].some((key) => Object.keys(normalized[key]).length > 0);
+}
+
+function stableStringify(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`;
+}
+
+function storeFingerprint(store) {
+  const text = stableStringify(normalizeStore(store));
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function mergeStores(localRaw, cloudRaw) {
+  const local = normalizeStore(localRaw);
+  const cloud = normalizeStore(cloudRaw);
+  const merged = defaultStore();
+  merged.settings = {
+    ...cloud.settings,
+    theme: local.settings.theme,
+    font: local.settings.font,
+    examDate: cloud.settings.examDate || local.settings.examDate,
+  };
+  const dates = new Set([...Object.keys(local.days), ...Object.keys(cloud.days)]);
+  for (const date of dates) {
+    const left = local.days[date] || { read: {}, quiz: { correct: 0, total: 0 } };
+    const right = cloud.days[date] || { read: {}, quiz: { correct: 0, total: 0 } };
+    const leftQuiz = { correct: Number(left.quiz?.correct || 0), total: Number(left.quiz?.total || 0) };
+    const rightQuiz = { correct: Number(right.quiz?.correct || 0), total: Number(right.quiz?.total || 0) };
+    let quiz = leftQuiz;
+    if (rightQuiz.total > leftQuiz.total || (rightQuiz.total === leftQuiz.total && rightQuiz.correct > leftQuiz.correct)) {
+      quiz = rightQuiz;
+    }
+    merged.days[date] = { read: { ...(left.read || {}), ...(right.read || {}) }, quiz };
+  }
+  for (const fav of [...Object.values(local.favs), ...Object.values(cloud.favs)]) {
+    if (!fav || !fav.id) continue;
+    const existing = merged.favs[fav.id];
+    if (!existing || String(fav.savedAt || '') >= String(existing.savedAt || '')) merged.favs[fav.id] = fav;
+  }
+  for (const [id, item] of [...Object.entries(local.mistakes), ...Object.entries(cloud.mistakes)]) {
+    const existing = merged.mistakes[id];
+    if (!existing || String(item?.date || '') >= String(existing.date || '')) merged.mistakes[id] = item;
+  }
+  for (const [key, value] of [...Object.entries(local.drafts), ...Object.entries(cloud.drafts)]) {
+    if (!merged.drafts[key] || String(value || '').length > String(merged.drafts[key] || '').length) {
+      merged.drafts[key] = value;
+    }
+  }
+  return merged;
+}
+
+function saveStore({ skipSync = false } = {}) {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state.store));
   } catch {
     toast('本机存储空间不足，进度可能无法保存。');
   }
+  if (!skipSync && AUTH_CONFIG && state.auth.session) markSyncDirty();
+}
+
+function readStoredAuthSession() {
+  try {
+    const session = JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || 'null');
+    if (!session || !session.access_token || !session.user?.id) return null;
+    return session;
+  } catch {
+    return null;
+  }
+}
+
+function persistAuthSession(session) {
+  if (!session || !session.access_token || !session.user?.id) {
+    localStorage.removeItem(AUTH_SESSION_KEY);
+    state.auth.session = null;
+    state.auth.user = null;
+    return;
+  }
+  const normalized = {
+    access_token: session.access_token,
+    refresh_token: session.refresh_token || '',
+    expires_at: session.expires_at || Math.floor(Date.now() / 1000) + Number(session.expires_in || 3600),
+    user: { id: session.user.id, email: session.user.email || '' },
+  };
+  localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(normalized));
+  state.auth.session = normalized;
+  state.auth.user = normalized.user;
+}
+
+function clearLocalAccountData() {
+  const theme = state.store.settings.theme;
+  const font = state.store.settings.font;
+  state.store = { ...defaultStore(), settings: { theme, font, examDate: '' } };
+  saveStore({ skipSync: true });
+  localStorage.removeItem(AUTH_SYNC_KEY);
+  applyPreferences();
+}
+
+function readSyncMeta() {
+  try {
+    const meta = JSON.parse(localStorage.getItem(AUTH_SYNC_KEY) || 'null');
+    return meta && typeof meta === 'object' ? meta : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSyncMeta(meta) {
+  try {
+    localStorage.setItem(AUTH_SYNC_KEY, JSON.stringify(meta));
+  } catch {
+    // 同步元数据写失败不影响当前会话
+  }
+}
+
+function authErrorText(error) {
+  const message = String(error?.message || '');
+  if (/invalid login credentials/i.test(message)) return '邮箱或密码不正确';
+  if (/email not confirmed/i.test(message)) return '请先打开邮箱完成验证，然后再登录';
+  if (/user already registered/i.test(message)) return '这个邮箱已经注册过，请直接登录';
+  if (/password should be at least/i.test(message)) return '密码至少需要 6 位';
+  if (/unable to validate email/i.test(message)) return '邮箱格式不正确';
+  if (/rate limit|too many/i.test(message)) return '操作太频繁，请稍后再试';
+  if (/aborted|timeout|timed out/i.test(message)) return '请求超时，请检查网络后重试';
+  if (/failed to fetch|networkerror|load failed|network/i.test(message)) return '网络连接失败，请检查网络后重试';
+  if (/jwt|refresh token|invalid token/i.test(message)) return '登录已过期，请重新登录';
+  return message || '操作失败，请稍后再试';
+}
+
+async function authApi(path, { method = 'GET', body, token, headers = {}, timeout = 20000 } = {}) {
+  if (!AUTH_CONFIG) throw new Error('账号同步尚未配置');
+  const requestHeaders = {
+    apikey: AUTH_CONFIG.anonKey,
+    'Content-Type': 'application/json',
+    ...headers,
+  };
+  if (token) requestHeaders.Authorization = `Bearer ${token}`;
+  const response = await fetch(`${AUTH_CONFIG.url}${path}`, {
+    method,
+    headers: requestHeaders,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(timeout),
+  });
+  const text = await response.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+  if (!response.ok) {
+    const error = new Error(
+      data?.error_description || data?.msg || data?.message || data?.error || data?.hint || `请求失败（${response.status}）`,
+    );
+    error.status = response.status;
+    error.code = data?.error_code || data?.error || data?.code;
+    throw error;
+  }
+  return data;
+}
+
+async function ensureAuthSession() {
+  const current = state.auth.session;
+  if (!current) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (!current.expires_at || Number(current.expires_at) > now + 60) return current;
+  if (!current.refresh_token) {
+    persistAuthSession(null);
+    clearLocalAccountData();
+    throw new Error('登录已过期，请重新登录');
+  }
+  try {
+    const data = await authApi('/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST',
+      body: { refresh_token: current.refresh_token },
+    });
+    persistAuthSession(data);
+    return state.auth.session;
+  } catch (error) {
+    if (error.status >= 400 && error.status < 500) {
+      persistAuthSession(null);
+      clearLocalAccountData();
+      throw new Error('登录已过期，请重新登录');
+    }
+    throw error;
+  }
+}
+
+async function upsertCloudProgress(store, session) {
+  await authApi('/rest/v1/gongkao_progress?on_conflict=user_id', {
+    method: 'POST',
+    token: session.access_token,
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: {
+      user_id: session.user.id,
+      data: normalizeStore(store),
+      updated_at: new Date().toISOString(),
+    },
+  });
+}
+
+function adoptStore(store) {
+  state.store = normalizeStore(store);
+  saveStore({ skipSync: true });
+  applyPreferences();
+}
+
+function queueCloudSync(delay = 1500) {
+  if (!AUTH_CONFIG || !state.auth.session) return;
+  if (state.auth.syncTimer) clearTimeout(state.auth.syncTimer);
+  state.auth.syncTimer = setTimeout(() => {
+    state.auth.syncTimer = null;
+    pushLocalToCloud().catch(() => {});
+  }, delay);
+}
+
+function markSyncDirty() {
+  const userId = state.auth.user?.id;
+  if (!userId) return;
+  const meta = readSyncMeta();
+  writeSyncMeta({ ...(meta.userId === userId ? meta : {}), userId, dirty: true });
+  queueCloudSync();
+}
+
+async function pushLocalToCloud() {
+  if (!AUTH_CONFIG || !state.auth.session) return;
+  if (state.auth.syncing) {
+    state.auth.syncAgain = true;
+    return;
+  }
+  state.auth.syncing = true;
+  try {
+    const session = await ensureAuthSession();
+    if (!session) return;
+    const snapshot = normalizeStore(state.store);
+    const fingerprint = storeFingerprint(snapshot);
+    const meta = readSyncMeta();
+    if (meta.userId === session.user.id && meta.hash === fingerprint && !meta.dirty) {
+      state.auth.error = '';
+      return;
+    }
+    await upsertCloudProgress(snapshot, session);
+    const now = new Date().toISOString();
+    if (storeFingerprint(state.store) === fingerprint) {
+      writeSyncMeta({ userId: session.user.id, hash: fingerprint, dirty: false, lastSyncAt: now });
+      state.auth.lastSyncAt = now;
+      state.auth.error = '';
+    } else {
+      const currentMeta = readSyncMeta();
+      writeSyncMeta({ ...currentMeta, userId: session.user.id, dirty: true });
+      state.auth.syncAgain = true;
+    }
+  } catch (error) {
+    state.auth.error = authErrorText(error);
+  } finally {
+    state.auth.syncing = false;
+    if (state.booted && state.route.name === 'me') render(true);
+    if (state.auth.syncAgain) {
+      state.auth.syncAgain = false;
+      queueCloudSync(800);
+    }
+  }
+}
+
+async function pullCloudProgress() {
+  if (!AUTH_CONFIG || !state.auth.session) return { changed: false };
+  if (state.auth.syncing) {
+    state.auth.syncAgain = true;
+    return { changed: false, skipped: true };
+  }
+  state.auth.syncing = true;
+  state.auth.syncAgain = false;
+  try {
+    const session = await ensureAuthSession();
+    if (!session) return { changed: false };
+    const rows = await authApi('/rest/v1/gongkao_progress?select=data,updated_at', { token: session.access_token });
+    const remote =
+      Array.isArray(rows) && rows[0] && rows[0].data && typeof rows[0].data === 'object'
+        ? normalizeStore(rows[0].data)
+        : null;
+    const local = normalizeStore(state.store);
+    const localFingerprint = storeFingerprint(local);
+    const meta = readSyncMeta();
+    const sameUser = meta.userId === session.user.id;
+    const localDirty = sameUser && Boolean(meta.dirty || (meta.hash && meta.hash !== localFingerprint));
+    const localHasProgress = storeHasProgress(local);
+    let merged = local;
+    let upload = false;
+    if (!remote) {
+      upload = localHasProgress;
+    } else if (sameUser && !localDirty) {
+      merged = remote;
+    } else if (sameUser && localDirty) {
+      const remoteFingerprint = storeFingerprint(remote);
+      merged = !meta.hash || remoteFingerprint === meta.hash ? local : mergeStores(local, remote);
+      upload = true;
+    } else {
+      merged = localHasProgress ? mergeStores(local, remote) : remote;
+      upload = localHasProgress;
+    }
+    const mergedFingerprint = storeFingerprint(merged);
+    const changed = mergedFingerprint !== localFingerprint;
+    if (changed) adoptStore(merged);
+    if (upload) await upsertCloudProgress(merged, session);
+    const now = new Date().toISOString();
+    writeSyncMeta({ userId: session.user.id, hash: storeFingerprint(merged), dirty: false, lastSyncAt: now });
+    state.auth.lastSyncAt = now;
+    state.auth.error = '';
+    return { changed };
+  } catch (error) {
+    state.auth.error = authErrorText(error);
+    throw error;
+  } finally {
+    state.auth.syncing = false;
+    if (state.auth.syncAgain) {
+      state.auth.syncAgain = false;
+      queueCloudSync(800);
+    }
+  }
+}
+
+async function initializeAuth() {
+  if (!AUTH_CONFIG) return;
+  const stored = readStoredAuthSession();
+  if (!stored) {
+    state.auth.ready = true;
+    return;
+  }
+  persistAuthSession(stored);
+  try {
+    await ensureAuthSession();
+    await pullCloudProgress();
+  } catch (error) {
+    state.auth.error = authErrorText(error);
+  } finally {
+    state.auth.ready = true;
+    if (state.booted) render(true);
+  }
+}
+
+async function signInWithEmail() {
+  if (!AUTH_CONFIG || state.auth.busy) return;
+  const email = (document.getElementById('authEmail')?.value || state.auth.email || '').trim();
+  const password = document.getElementById('authPassword')?.value || '';
+  state.auth.email = email;
+  state.auth.message = '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    state.auth.error = '请输入有效的邮箱地址';
+    render(true);
+    return;
+  }
+  if (password.length < 6) {
+    state.auth.error = '密码至少需要 6 位';
+    render(true);
+    return;
+  }
+  state.auth.busy = true;
+  state.auth.error = '';
+  try {
+    const data = await authApi('/auth/v1/token?grant_type=password', {
+      method: 'POST',
+      body: { email, password },
+    });
+    if (!data?.access_token) throw new Error('登录失败，请稍后再试');
+    persistAuthSession(data);
+    state.auth.email = '';
+    try {
+      await pullCloudProgress();
+    } catch (error) {
+      state.auth.error = `登录成功，但同步暂时失败：${authErrorText(error)}`;
+    }
+    if (!state.auth.error) state.auth.message = '登录成功，学习记录已开始同步';
+    toast('登录成功');
+  } catch (error) {
+    state.auth.error = authErrorText(error);
+  } finally {
+    state.auth.busy = false;
+    render(true);
+  }
+}
+
+async function signUpWithEmail() {
+  if (!AUTH_CONFIG || state.auth.busy) return;
+  const email = (document.getElementById('authEmail')?.value || state.auth.email || '').trim();
+  const password = document.getElementById('authPassword')?.value || '';
+  state.auth.email = email;
+  state.auth.message = '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    state.auth.error = '请输入有效的邮箱地址';
+    render(true);
+    return;
+  }
+  if (password.length < 6) {
+    state.auth.error = '密码至少需要 6 位';
+    render(true);
+    return;
+  }
+  state.auth.busy = true;
+  state.auth.error = '';
+  try {
+    let data = await authApi('/auth/v1/signup', { method: 'POST', body: { email, password } });
+    if (!data?.access_token) {
+      // 如果云端已自动确认新用户，立刻用同一组邮箱密码换取登录会话。
+      try {
+        data = await authApi('/auth/v1/token?grant_type=password', {
+          method: 'POST',
+          body: { email, password },
+        });
+      } catch {
+        data = null;
+      }
+    }
+    if (!data?.access_token) {
+      state.auth.message = '注册成功，验证邮件已发送。请打开邮箱点击验证链接，然后返回这里登录。';
+      toast('请查收验证邮件');
+      return;
+    }
+    persistAuthSession(data);
+    state.auth.email = '';
+    try {
+      await pullCloudProgress();
+    } catch (error) {
+      state.auth.error = `注册成功，但同步暂时失败：${authErrorText(error)}`;
+    }
+    if (!state.auth.error) state.auth.message = '注册成功，学习记录已开始同步';
+    toast('注册成功');
+  } catch (error) {
+    state.auth.error = authErrorText(error);
+  } finally {
+    state.auth.busy = false;
+    render(true);
+  }
+}
+
+async function syncAccountNow() {
+  if (!state.auth.session || state.auth.busy) return;
+  state.auth.busy = true;
+  state.auth.message = '';
+  let message = '';
+  try {
+    const result = await pullCloudProgress();
+    message = result.changed ? '已从云端更新学习记录' : '学习记录已是最新';
+  } catch (error) {
+    message = authErrorText(error);
+  } finally {
+    state.auth.busy = false;
+    render(true);
+    if (message) toast(message);
+  }
+}
+
+async function signOutAccount() {
+  if (!state.auth.session || state.auth.busy) return;
+  if (!window.confirm('退出登录会清除这台设备上的学习记录，云端记录仍会保留，重新登录可以恢复。确定退出吗？')) return;
+  state.auth.busy = true;
+  const tokenToRevoke = state.auth.session.access_token;
+  if (readSyncMeta().dirty) await pushLocalToCloud();
+  if (readSyncMeta().dirty) {
+    const proceed = window.confirm('有部分学习记录还没有同步到云端，退出后会丢失。仍要退出吗？');
+    if (!proceed) {
+      state.auth.busy = false;
+      return;
+    }
+  }
+  // 退出登录以清除本机数据为主；吊销令牌的请求放在后台，不阻塞界面。
+  authApi('/auth/v1/logout', { method: 'POST', token: tokenToRevoke, timeout: 5000 }).catch(() => {});
+  const theme = state.store.settings.theme;
+  const font = state.store.settings.font;
+  persistAuthSession(null);
+  localStorage.removeItem(AUTH_SYNC_KEY);
+  state.store = { ...defaultStore(), settings: { theme, font, examDate: '' } };
+  saveStore({ skipSync: true });
+  applyPreferences();
+  state.auth.busy = false;
+  state.auth.error = '';
+  state.auth.message = '已退出登录，本机学习记录已清空。';
+  state.auth.lastSyncAt = '';
+  state.auth.email = '';
+  render(true);
+  toast('已退出登录');
+}
+
+async function handleAuthSubmit(event) {
+  if (event.target?.id !== 'authForm') return;
+  event.preventDefault();
+  await signInWithEmail();
 }
 
 function dayState(date, create = false) {
@@ -329,6 +843,7 @@ function topbar() {
     </div>
     <div class="topbar-actions">
       <span class="sync-pill ${state.online ? 'is-online' : 'is-offline'}"><i></i>${state.online ? '在线' : '离线可读'}</span>
+      ${AUTH_CONFIG ? `<button class="icon-btn" type="button" data-action="open-account" aria-label="${state.auth.user ? '账号与同步' : '登录账号'}" title="${state.auth.user ? '账号与同步' : '登录账号'}">${icon('me', 19)}</button>` : ''}
       <button class="icon-btn" type="button" data-action="open-archive" aria-label="查看往期" title="往期日课">${icon('archive', 19)}</button>
       <button class="icon-btn ${state.busy ? 'is-busy' : ''}" type="button" data-action="refresh" aria-label="检查更新" title="检查更新" ${state.busy ? 'disabled' : ''}>${icon('refresh', 19)}</button>
     </div>
@@ -1192,6 +1707,52 @@ function mistakeList() {
     ${mistakes.length > 5 ? `<p class="muted small">还有 ${mistakes.length - 5} 道错题已保存在本机。</p>` : ''}`;
 }
 
+function accountPanel() {
+  if (!AUTH_CONFIG) return '';
+  const auth = state.auth;
+  if (auth.user) {
+    const email = auth.user.email || '已登录账号';
+    const initial = Array.from(email.trim())[0]?.toUpperCase() || '我';
+    const status = auth.syncing || auth.busy
+      ? '正在同步学习记录…'
+      : auth.error
+        ? `同步失败：${esc(auth.error)}`
+        : auth.lastSyncAt
+          ? `已同步 · ${esc(formatTime(auth.lastSyncAt))}`
+          : '已登录，等待同步';
+    return `<section class="panel account-panel" id="accountPanel">
+      <div class="panel-head"><span class="eyebrow">ACCOUNT</span><h2>账号与云端同步</h2></div>
+      <div class="account-current">
+        <span class="account-avatar" aria-hidden="true">${esc(initial)}</span>
+        <div><strong>${esc(email)}</strong><p>已读、收藏、作答和错题会自动保存到云端</p></div>
+      </div>
+      <p class="panel-copy auth-status" aria-live="polite">${status}</p>
+      <div class="button-row">
+        <button class="btn btn-outline btn-small" type="button" data-action="auth-sync" ${auth.syncing || auth.busy ? 'disabled' : ''}>${icon('refresh', 16)} 立即同步</button>
+        <button class="btn btn-outline btn-small" type="button" data-action="auth-signout" ${auth.busy ? 'disabled' : ''}>退出登录</button>
+      </div>
+      <p class="auth-note">换设备时，用同一个邮箱和密码登录，就能接着之前的进度学习。</p>
+    </section>`;
+  }
+  return `<section class="panel account-panel" id="accountPanel">
+    <div class="panel-head"><span class="eyebrow">ACCOUNT</span><h2>登录同步学习记录</h2></div>
+    <p class="panel-copy">登录后，已读、收藏、作答和错题会保存到云端。换一台设备登录同一账号，就能接着学。</p>
+    <form id="authForm" class="auth-form" autocomplete="on">
+      <label class="field-label" for="authEmail">邮箱</label>
+      <input id="authEmail" class="field-input" type="email" name="email" autocomplete="email" placeholder="name@example.com" value="${esc(auth.email || '')}" required />
+      <label class="field-label" for="authPassword">密码</label>
+      <input id="authPassword" class="field-input" type="password" name="password" autocomplete="current-password" placeholder="至少 6 位" minlength="6" required />
+      <div class="button-row">
+        <button class="btn btn-primary btn-small" type="submit" ${auth.busy ? 'disabled' : ''}>${auth.busy ? '处理中…' : '登录'}</button>
+        <button class="btn btn-outline btn-small" type="button" data-action="auth-signup" ${auth.busy ? 'disabled' : ''}>注册新账号</button>
+      </div>
+    </form>
+    <p class="auth-note">第一次使用请点“注册新账号”。如果注册后提示验证邮箱，请按邮件完成验证再登录。</p>
+    ${auth.error ? `<p class="auth-error" role="alert">${esc(auth.error)}</p>` : ''}
+    ${auth.message ? `<p class="auth-message">${esc(auth.message)}</p>` : ''}
+  </section>`;
+}
+
 function meView() {
   const stats = computeStats();
   const settings = state.store.settings;
@@ -1207,6 +1768,7 @@ function meView() {
       ${statCard('收藏', stats.favs, '条', '随时回看')}
       ${statCard('小测正确率', stats.accuracy === null ? '—' : stats.accuracy, stats.accuracy === null ? '' : '%', stats.total ? `共答 ${stats.total} 题` : '还没做过小测')}
     </div>
+    ${accountPanel()}
     <section class="panel week-panel"><div class="panel-head"><span class="eyebrow">LAST 7 DAYS</span><h2>本周节奏</h2></div>${weekStrip()}</section>
     <div class="me-grid">
       <section class="panel setting-panel">
@@ -1493,12 +2055,16 @@ async function importData(file) {
 }
 
 function clearProgress() {
-  if (!window.confirm('确定清除本机的学习进度、收藏、作答和错题吗？此操作不可撤销。')) return;
+  const loggedIn = Boolean(AUTH_CONFIG && state.auth.session);
+  const message = loggedIn
+    ? '确定清除学习进度、收藏、作答和错题吗？这会同时清除云端记录，其他设备也会被清空。此操作不可撤销。'
+    : '确定清除本机的学习进度、收藏、作答和错题吗？此操作不可撤销。';
+  if (!window.confirm(message)) return;
   const settings = { ...state.store.settings };
   state.store = { ...defaultStore(), settings };
   saveStore();
   render(true);
-  toast('已清除本机学习记录');
+  toast(loggedIn ? '已清除学习记录，正在同步云端' : '已清除本机学习记录');
 }
 
 function installApp() {
@@ -1670,6 +2236,19 @@ async function handleClick(event) {
     case 'clear-progress':
       clearProgress();
       break;
+    case 'open-account':
+      if (state.route.name !== 'me') location.hash = '#/me';
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
+      break;
+    case 'auth-signup':
+      await signUpWithEmail();
+      break;
+    case 'auth-sync':
+      await syncAccountNow();
+      break;
+    case 'auth-signout':
+      await signOutAccount();
+      break;
     default:
       break;
   }
@@ -1760,6 +2339,7 @@ async function initialLoad() {
 
 function bindEvents() {
   document.addEventListener('click', handleClick);
+  document.addEventListener('submit', handleAuthSubmit);
   document.addEventListener('input', handleInput);
   document.addEventListener('change', handleChange);
   document.addEventListener('toggle', handleDetails, true);
@@ -1778,6 +2358,13 @@ function bindEvents() {
     state.online = true;
     render(true);
     if (state.data && state.data.date < state.today) refreshContent({ silent: true });
+    if (AUTH_CONFIG && state.auth.session) {
+      pullCloudProgress()
+        .then((result) => {
+          if (result.changed && state.booted) render(true);
+        })
+        .catch(() => {});
+    }
   });
   window.addEventListener('offline', () => {
     state.online = false;
@@ -1800,6 +2387,13 @@ async function boot() {
   state.today = todayShanghai();
   state.online = navigator.onLine;
   state.route = parseHash();
+  if (AUTH_CONFIG) {
+    const stored = readStoredAuthSession();
+    if (stored) {
+      state.auth.session = stored;
+      state.auth.user = stored.user;
+    }
+  }
   if (!location.hash) history.replaceState(null, '', '#/today');
   applyPreferences();
   bindEvents();
@@ -1811,6 +2405,7 @@ async function boot() {
     }
   }
   await initialLoad();
+  if (AUTH_CONFIG) initializeAuth();
 }
 
 boot();

@@ -52,6 +52,12 @@ jobs:
             git push
           fi
 
+      - name: 保持 Supabase 账号服务活跃
+        run: |
+          curl --fail --silent --show-error --max-time 20 \
+            -H "apikey: sb_publishable_PRebAhvAkLcHVNJeS0jyuQ_ZcmwCYz9" \
+            "https://izpsqoldbaacahgoonnm.supabase.co/auth/v1/health" > /dev/null || true
+
       - name: 配置 GitHub Pages
         uses: actions/configure-pages@v5
 

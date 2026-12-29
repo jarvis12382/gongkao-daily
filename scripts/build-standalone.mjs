@@ -76,6 +76,7 @@ html = html
   .replace(/\s*<link rel="manifest"[^>]*>/i, '')
   .replace(/\s*<link rel="icon"[^>]*>/i, '')
   .replace(/\s*<link rel="apple-touch-icon"[^>]*>/i, '')
+  .replace(/\s*<script src="auth-config\.js"><\/script>/i, '')
   .replace(/\s*<link rel="stylesheet"[^>]*>/i, () => `\n    <style>\n${css}\n    </style>`)
   .replace(/\s*<script type="module" src="\/app\.js"><\/script>/i, () => `\n    ${dataScript}`);
 html = html.replace(/<\/body>/i, () => `\n    <script>\n${app}\n    </script>\n  </body>`);

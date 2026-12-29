@@ -1,9 +1,10 @@
-const CACHE_NAME = 'gongkao-shell-v9';
+const CACHE_NAME = 'gongkao-shell-v11';
 const APP_SHELL = [
   '/',
   '/index.html',
   '/styles.css',
   '/app.js',
+  '/auth-config.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
