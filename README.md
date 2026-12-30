@@ -108,7 +108,7 @@ docker compose up -d --build
 仓库已包含 `.github/workflows/update-and-deploy.yml`。把项目放到 GitHub 仓库并启用 GitHub Pages（Source 选择 **GitHub Actions**）后：
 
 - 云端每天北京时间 06:35、12:35、18:35 自动抓取新的时政和申论，更新 `data/days/` 并提交回仓库。
-- GitHub Actions 的定时任务属于“尽力而为”，可能延迟或丢弃；工作流在每个主时段后增加了两个补跑窗口（约 +17 分钟、+37 分钟），如果距上次更新不足 55 分钟会自动跳过，避免正常时段重复更新。因此页面显示的是实际完成更新的时间，可能比整点时段晚几分钟。
+- GitHub Actions 自带的 `schedule` 在部分仓库会延迟数小时甚至丢弃，因此定时改由 Supabase Cron 在整点时段调用 GitHub Actions 的 `workflow_dispatch` 接口。工作流仍保留发布重试，并且只有 Pages 发布成功后才记录 `state.json` 的更新时间。页面显示的是实际完成更新的时间，可能比整点时段晚几分钟。
 - 随后自动生成 `dist/site/` 并发布为 HTTPS 网页，平板浏览器直接打开即可。
 - 网页端从静态 API 文件读取内容；右上角刷新只会重新获取云端最新一期，真正的抓取由云端定时任务完成。
 - 不需要本机开机，也不需要把电脑的 8787 端口暴露到公网。

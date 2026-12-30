@@ -1886,7 +1886,7 @@ function meView() {
       </section>
       <section class="panel setting-panel">
         <div class="panel-head"><span class="eyebrow">SYNC & BACKUP</span><h2>更新与备份</h2></div>
-        <p class="panel-copy">每天约 06:35、12:35、18:35 自动更新（GitHub 定时任务可能延迟）。学习进度和作答保存在当前设备，可导出备份。</p>
+        <p class="panel-copy">每天约 06:35、12:35、18:35 自动更新（云端定时触发）。学习进度和作答保存在当前设备，可导出备份。</p>
         <div class="button-row"><button class="btn btn-outline btn-small" type="button" data-action="refresh">${icon('refresh', 16)} 检查更新</button><button class="btn btn-outline btn-small" type="button" data-action="export">${icon('download', 16)} 导出备份</button><button class="btn btn-outline btn-small" type="button" data-action="import">${icon('upload', 16)} 导入备份</button></div>
       </section>
       <section class="panel setting-panel install-panel">
