@@ -1,5 +1,5 @@
 const STORE_KEY = 'gongkao-daily-v1';
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const STATIC_MODE = window.__GK_STATIC__ === true;
 const AUTH_CONFIG = (() => {
   const config = window.__GK_AUTH__ || {};
@@ -30,12 +30,12 @@ function apiUrl(path, { fresh = false } = {}) {
 
 const XC_TABS = [
   { key: 'current', label: '时政热点' },
+  { key: 'politics', label: '政治理论' },
   { key: 'annual', label: '2026时政' },
   { key: 'idioms', label: '高频成语' },
   { key: 'words', label: '实词辨析' },
   { key: 'common', label: '常识判断' },
   { key: 'lecture', label: '常识讲义' },
-  { key: 'politics', label: '政治理论' },
 ];
 const WEEK_SHORT = ['日', '一', '二', '三', '四', '五', '六'];
 const THEMES = [
@@ -1001,21 +1001,11 @@ function detailBlock(id, label, content) {
   </details>`;
 }
 
-function keywordsHTML(keywords) {
-  if (!keywords?.length) return '';
-  return `<div class="keyword-row">${keywords.map((word) => `<span class="keyword"># ${esc(word)}</span>`).join('')}</div>`;
-}
-
 function affairCard(item, index) {
-  const content = `<div class="details-label">原文要点摘录</div>
-    <ol class="point-list">${item.points.map((point) => `<li>${esc(point)}</li>`).join('')}</ol>
-    <div class="tip-box"><span class="tip-label">${icon('target', 15)} 备考抓手</span><p>${esc(item.tip)}</p></div>
-    ${keywordsHTML(item.keywords)}`;
   return `<article class="study-card affair-card ${isRead(item.id) ? 'is-read' : ''}">
     <div class="card-top"><span class="card-no">${String(index + 1).padStart(2, '0')}</span><span class="meta-line">${sourcePill(item.category)}<span>${esc(item.date)} · ${esc(item.source)}</span></span></div>
     <h3>${esc(item.title)}</h3>
     <p class="summary-text">${esc(item.summary)}</p>
-    ${detailBlock(item.id, '速记要点与考点', content)}
     <footer class="card-foot">
       <a class="source-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">查看原文 ${icon('external', 15)}</a>
       <div class="card-actions">${favButton('affair', item.id)}${readChip(item.id)}</div>
@@ -1155,7 +1145,7 @@ function xingceView() {
   }).join('');
   let content = '';
   if (tab === 'current') {
-    content = `<div class="module-intro"><span class="module-badge">政</span><div><strong>时政热点</strong><p>来自中国政府网最新公开政策。先读摘要，再展开要点，最后用“文件 + 时间 + 任务”复述一遍。</p></div></div>
+    content = `<div class="module-intro"><span class="module-badge">政</span><div><strong>时政热点</strong><p>来自中国政府网最新公开政策。先读摘要，了解政策主题与核心内容；需要时打开原文查看完整表述。</p></div></div>
       <div class="library-bar"><span>2026 全年时政与常考专题已单独整理</span><div><a class="btn btn-outline btn-small" href="#/xingce/annual">2026全年时政 ${icon('arrow', 15)}</a><a class="btn btn-outline btn-small" href="#/shenlun/topics">十五五规划 · 党的知识 ${icon('arrow', 15)}</a></div></div>
       <div class="stack">${(data.currentAffairs || []).map(affairCard).join('') || '<div class="empty-state">今日时政内容暂缺，点击刷新重试。</div>'}</div>`;
   } else if (tab === 'annual') {
@@ -1183,7 +1173,7 @@ function xingceView() {
       <div><span class="eyebrow">XINGCE · DAILY</span><h1>行测 · 日积月累</h1><p>把碎片时间，变成稳定得分。</p></div>
       <button class="btn btn-outline" type="button" data-action="open-quiz" ${((data.idioms?.length || 0) + (data.commonSense?.length || 0)) < 2 ? 'disabled' : ''}>${icon('play', 17)} 今日小测 <span>${Math.min(8, (data.idioms?.length || 0) + (data.commonSense?.length || 0))} 题</span></button>
     </header>
-    <div class="subtabs" role="tablist" aria-label="行测分类">${tabs}</div>
+    <div class="subtabs" role="tablist" aria-label="行测分类" style="--tab-count:${XC_TABS.length}">${tabs}</div>
     ${content}
     ${sourceExtra()}`;
 }
@@ -1274,7 +1264,7 @@ function shenlunView() {
   const tab = state.route.sl || 'daily';
   const topicCount = state.library?.topics?.topics?.length || 0;
   const caseCount = state.library?.counts?.cases || 0;
-  const tabs = `<div class="subtabs" role="tablist" aria-label="申论分类">
+  const tabs = `<div class="subtabs" role="tablist" aria-label="申论分类" style="--tab-count:3">
     <button class="subtab ${tab === 'daily' ? 'is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'daily'}" data-action="set-sltab" data-tab="daily">每日精读<span>${(data.essays || []).length}</span></button>
     <button class="subtab ${tab === 'topics' ? 'is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'topics'}" data-action="set-sltab" data-tab="topics">常考专题<span>${topicCount}</span></button>
     <button class="subtab ${tab === 'cases' ? 'is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'cases'}" data-action="set-sltab" data-tab="cases">案例图谱<span>${caseCount}</span></button>

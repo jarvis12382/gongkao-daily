@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gongkao-shell-v15';
+const CACHE_NAME = 'gongkao-shell-v17';
 const APP_SHELL = [
   '/',
   '/index.html',
