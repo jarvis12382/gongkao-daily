@@ -55,6 +55,20 @@ test('成语与常识刷题题库完整、可作答', async () => {
   }
 });
 
+test('政治理论背诵清单 22 份、771 条完整', async () => {
+  const politics = await readJson('data', 'banks', 'politics.json');
+  const total = politics.documents.reduce((sum, item) => sum + item.notes.length, 0);
+  assert.equal(politics.documents.length, 22, '政治理论资料数量不正确');
+  assert.equal(total, 771, '政治理论背诵点数量不正确');
+  assert.deepEqual(politics.categoryOrder, ['十五五', '马原', '马政经', '创新理论', '方针政策']);
+  assert.equal(new Set(politics.documents.map((item) => item.order)).size, 22, '政治理论资料序号重复');
+  for (const item of politics.documents) {
+    assert.ok(item.id && item.title && item.category && item.sourceFile && item.notes.length, `政治理论字段缺失：${item.order}`);
+    assert.ok(item.notes.every((note) => note.trim()), `政治理论存在空条目：${item.order}`);
+    assert.ok(item.notes.every((note) => !note.includes('关注“花生十三”公众号') && !/^第\s*\d+\s*页$/.test(note)), `政治理论残留页眉页脚：${item.order}`);
+  }
+});
+
 test('2026全年时政、常考专题与常识讲义完整', async () => {
   const annual = await readJson('data', 'banks', 'annual.json');
   const topics = await readJson('data', 'banks', 'topics.json');

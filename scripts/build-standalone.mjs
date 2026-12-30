@@ -15,7 +15,7 @@ const files = (await fs.readdir(path.join(ROOT, 'data', 'days')))
   .sort();
 if (!files.length) throw new Error('data/days 下没有可用的一期内容');
 const today = await readJson(path.join(ROOT, 'data', 'days', files.at(-1)));
-const [annual, topics, lecture, cases, idioms, words, commonSense, questions] = await Promise.all([
+const [annual, topics, lecture, cases, idioms, words, commonSense, questions, politics] = await Promise.all([
   readJson(path.join(BANKS, 'annual.json')),
   readJson(path.join(BANKS, 'topics.json')),
   readJson(path.join(BANKS, 'lecture.json')),
@@ -24,18 +24,20 @@ const [annual, topics, lecture, cases, idioms, words, commonSense, questions] = 
   readJson(path.join(BANKS, 'words.json')),
   readJson(path.join(BANKS, 'common-sense.json')),
   readJson(path.join(BANKS, 'questions.json')),
+  readJson(path.join(BANKS, 'politics.json')),
 ]);
 const library = {
   annual,
   topics,
   lecture,
   cases,
-  counts: { idioms: idioms.length, words: words.length, commonSense: commonSense.length, cases: cases.chapters.reduce((sum, chapter) => sum + chapter.sections.reduce((sectionSum, section) => sectionSum + section.cases.length, 0), 0) },
+  politics,
+  counts: { idioms: idioms.length, words: words.length, commonSense: commonSense.length, politics: politics.documents.length, cases: cases.chapters.reduce((sum, chapter) => sum + chapter.sections.reduce((sectionSum, section) => sectionSum + section.cases.length, 0), 0) },
 };
 const embedded = {
   today,
   library,
-  banks: { idioms, words, 'common-sense': commonSense, questions },
+  banks: { idioms, words, 'common-sense': commonSense, questions, politics },
 };
 const dataScript = `<script>
 window.__GK_OFFLINE__ = ${JSON.stringify(embedded).replace(/</g, '\\u003c')};

@@ -1,5 +1,5 @@
 const STORE_KEY = 'gongkao-daily-v1';
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const STATIC_MODE = window.__GK_STATIC__ === true;
 const AUTH_CONFIG = (() => {
   const config = window.__GK_AUTH__ || {};
@@ -35,6 +35,7 @@ const XC_TABS = [
   { key: 'words', label: '实词辨析' },
   { key: 'common', label: '常识判断' },
   { key: 'lecture', label: '常识讲义' },
+  { key: 'politics', label: '政治理论' },
 ];
 const WEEK_SHORT = ['日', '一', '二', '三', '四', '五', '六'];
 const THEMES = [
@@ -1091,7 +1092,7 @@ function specialLearning() {
   return `<section class="special-section">
     <div class="section-head">
       <div><span class="eyebrow">SPECIAL LIBRARY</span><h2>专题学习</h2></div>
-      <span class="section-note">全年时政、常考专题、申论案例与四海讲义</span>
+      <span class="section-note">全年时政、政治理论、常考专题、申论案例与四海讲义</span>
     </div>
     <div class="special-grid">
       <a class="special-card" href="#/xingce/annual">
@@ -1124,7 +1125,7 @@ async function fetchLibrary(force = false) {
     const res = await fetch(apiUrl('/api/library'));
     if (!res.ok) throw new Error('专题资料加载失败');
     const lib = await res.json();
-    if (!lib.annual || !lib.topics || !lib.lecture || !lib.cases) throw new Error('专题资料格式不完整');
+    if (!lib.annual || !lib.topics || !lib.lecture || !lib.cases || !lib.politics) throw new Error('专题资料格式不完整');
     state.library = lib;
     state.libraryError = false;
     return lib;
@@ -1149,6 +1150,7 @@ function xingceView() {
     else if (item.key === 'words') count = (data.words || []).length;
     else if (item.key === 'common') count = (data.commonSense || []).length;
     else if (item.key === 'lecture') count = state.library?.lecture?.chapters?.length || 0;
+    else if (item.key === 'politics') count = state.library?.politics?.documents?.length || 0;
     return `<button class="subtab ${tab === item.key ? 'is-active' : ''}" type="button" role="tab" aria-selected="${tab === item.key}" data-action="set-xctab" data-tab="${item.key}">${item.label}<span>${count}</span></button>`;
   }).join('');
   let content = '';
@@ -1166,6 +1168,8 @@ function xingceView() {
     content = `<div class="module-intro"><span class="module-badge">词</span><div><strong>实词辨析</strong><p>已合并你提供的花生十三《高频1000词记忆版（黑白）》及四海词库，共 ${state.library?.counts?.words || '—'} 条。每天 2 个高频实词，侧重语义侧重和语境搭配。</p></div></div>
       <div class="library-bar"><span>今日 2 个 · 词库共 ${state.library?.counts?.words || '—'} 条</span><button class="btn btn-outline btn-small" type="button" data-action="open-vocab" data-type="words">检索全部实词 ${icon('arrow', 15)}</button></div>
       <div class="grid-2">${(data.words || []).map(wordCard).join('') || '<div class="empty-state">今日实词内容暂缺。</div>'}</div>`;
+  } else if (tab === 'politics') {
+    content = state.library ? politicsLibraryView() : libraryUnavailable('政治理论背诵清单');
   } else {
     if (tab === 'common') {
       content = `<div class="module-intro"><span class="module-badge">识</span><div><strong>常识判断</strong><p>每天 4 条，优先轮换四海《常识判断讲义》中的高频考点；先记核心结论，再回到讲义看完整脉络。</p></div></div>
@@ -1347,6 +1351,33 @@ function lectureLibraryView() {
   return `<div class="module-intro"><span class="module-badge">讲</span><div><strong>四海常识讲义</strong><p>按“人文历史—科技—地理—法律”四章整理，共 ${lecture.chapters.length} 章 ${lecture.chapters.reduce((sum, chapter) => sum + chapter.sections.length, 0)} 节。点击任意小节展开完整讲义笔记。</p></div></div>
     <div class="lecture-chapters">${chapters}</div>
     <div class="source-strip"><div><span class="eyebrow">SOURCE</span><p>讲义内容整理自你提供的《【四海】常识判断讲义》，仅用于个人学习。建议先看速记卡片，再回到这里建立完整知识框架。</p></div><a class="text-btn" href="${SOURCE_LINKS.sihai}" target="_blank" rel="noopener noreferrer">四海公考官网 ${icon('external', 15)}</a></div>`;
+}
+
+function politicsNoteHTML(text) {
+  return esc(text).replace(/【([^】]{1,80})】/g, '<strong class="politics-key">【$1】</strong>');
+}
+
+function politicsLibraryView() {
+  const politics = state.library.politics;
+  const documents = politics.documents || [];
+  const totalNotes = documents.reduce((sum, item) => sum + (item.notes?.length || 0), 0);
+  const categories = (politics.categoryOrder || [...new Set(documents.map((item) => item.category))]).map((name) => ({
+    name,
+    documents: documents.filter((item) => item.category === name),
+  })).filter((item) => item.documents.length);
+  const chapters = categories.map((category) => `<section class="lecture-chapter politics-chapter">
+    <div class="lecture-chapter-head"><span class="lecture-chapter-mark">${esc(category.name.slice(0, 1))}</span><div><div class="eyebrow">POLITICS · ${category.documents.length} 份</div><h2>${esc(category.name)}</h2></div></div>
+    <div class="lecture-sections">${category.documents.map((doc) => `<details class="lecture-section politics-doc">
+      <summary><span>${String(doc.order).padStart(2, '0')} · ${esc(doc.title)}</span><small>${doc.notes.length} 条背诵点 · ${doc.pages} 页</small></summary>
+      <div class="lecture-body">
+        <div class="lecture-notes politics-notes">${doc.notes.map((note) => `<p>${politicsNoteHTML(note)}</p>`).join('')}</div>
+        <p class="politics-file">来源：${esc(doc.sourceFile)}</p>
+      </div>
+    </details>`).join('')}</div>
+  </section>`).join('');
+  return `<div class="module-intro"><span class="module-badge">理</span><div><strong>政治理论背诵清单</strong><p>整理自你提供的 22 份四海《政治理论基础背诵清单》，按“十五五、马原、马政经、创新理论、方针政策”分为 ${categories.length} 类，共 ${documents.length} 份资料、${totalNotes} 条背诵点。点击任意一份展开。</p></div></div>
+    <div class="lecture-chapters">${chapters}</div>
+    <div class="source-strip"><div><span class="eyebrow">SOURCE</span><p>内容整理自你提供的 22 份四海《政治理论基础背诵清单》PDF，仅用于个人学习。已去除重复页眉和页码，并用红色标出原文中的【重点】；背诵时先看重点，再结合完整表述理解。</p></div><a class="text-btn" href="${SOURCE_LINKS.sihai}" target="_blank" rel="noopener noreferrer">四海公考官网 ${icon('external', 15)}</a></div>`;
 }
 
 function casesLibraryView() {
