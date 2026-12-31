@@ -69,6 +69,25 @@ test('政治理论背诵清单 22 份、771 条完整', async () => {
   }
 });
 
+test('申论规范词 16 期、常用对策 12 类完整', async () => {
+  const normative = await readJson('data', 'banks', 'normative.json');
+  assert.equal(normative.periods.length, 16, '规范词期数不正确');
+  assert.equal(normative.items.length, 320, '规范词条数不正确');
+  assert.equal(new Set(normative.items.map((item) => item.id)).size, 320, '规范词 ID 重复');
+  for (const period of normative.periods) {
+    assert.equal(normative.items.filter((item) => item.period === period.period).length, 20, `第${period.period}期条数不正确`);
+  }
+  for (const item of normative.items) {
+    assert.ok(item.scenario && item.answer, `规范词字段缺失：${item.id}`);
+    assert.ok(!item.scenario.includes('关注“飞扬申论课堂”公众号'), `规范词残留页眉：${item.id}`);
+  }
+  const countermeasures = normative.countermeasures;
+  assert.equal(countermeasures.categories.length, 12, '常用对策类别数不正确');
+  assert.equal(countermeasures.itemCount, 70, '常用对策条数不正确');
+  assert.equal(countermeasures.categories.reduce((sum, category) => sum + category.items.length, 0), 70);
+  assert.ok(countermeasures.categories.every((category) => category.name && category.items.every((item) => item.scene || item.scenario) && category.items.every((item) => item.measure)));
+});
+
 test('2026全年时政、常考专题与常识讲义完整', async () => {
   const annual = await readJson('data', 'banks', 'annual.json');
   const topics = await readJson('data', 'banks', 'topics.json');

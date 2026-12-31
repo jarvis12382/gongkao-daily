@@ -819,6 +819,18 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .politics-notes p { margin: 0 0 0.55rem; padding-left: 0.75rem; border-left: 2px solid var(--tag-bg); }
 .politics-key { color: var(--red); font-weight: 700; }
 .politics-file { margin: 1rem 0 0; padding-top: 0.75rem; border-top: 1px dashed var(--line); color: var(--muted); font-size: 0.68rem; line-height: 1.6; overflow-wrap: anywhere; }
+.normative-head { margin-top: 1.35rem; }
+.normative-daily-list { display: flex; flex-direction: column; gap: 0.7rem; }
+.normative-daily-list .study-card { padding: 1rem 1.1rem; }
+.normative-answer { margin: 0; color: var(--red); font-family: var(--font-serif); font-size: 1rem; font-weight: 700; line-height: 1.7; }
+.normative-periods { gap: 0.5rem; }
+.normative-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.normative-row { display: flex; align-items: flex-start; gap: 0.65rem; padding: 0.65rem 0.7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.normative-row-no { display: grid; place-items: center; flex: 0 0 auto; width: 1.5rem; height: 1.5rem; border-radius: 7px; background: var(--tag-bg); color: var(--red); font-size: 0.68rem; font-weight: 700; line-height: 1; }
+.normative-row > div { display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; }
+.normative-term { color: var(--red); font-family: var(--font-serif); font-size: 0.88rem; line-height: 1.5; }
+.normative-row p { margin: 0; color: var(--ink-soft); font-size: 0.76rem; line-height: 1.72; }
+.normative-scene { color: var(--muted); font-size: 0.68rem; line-height: 1.5; }
 .relation-grid.single { grid-template-columns: 1fr; }
 .case-intro { margin: 0 0 0.9rem; padding: 0.7rem 0.85rem; border-left: 3px solid var(--red); border-radius: 0 12px 12px 0; background: var(--card); color: var(--ink-soft); font-size: 0.83rem; line-height: 1.85; }
 .case-list { display: flex; flex-direction: column; gap: 0.7rem; }

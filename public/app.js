@@ -1,5 +1,5 @@
 const STORE_KEY = 'gongkao-daily-v1';
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const STATIC_MODE = window.__GK_STATIC__ === true;
 const AUTH_CONFIG = (() => {
   const config = window.__GK_AUTH__ || {};
@@ -771,7 +771,7 @@ function parseHash() {
     return { name: 'xingce', xc, sl: 'daily' };
   }
   if (parts[0] === 'shenlun') {
-    const sl = ['topics', 'cases'].includes(parts[1]) ? parts[1] : 'daily';
+    const sl = ['normative', 'topics', 'cases'].includes(parts[1]) ? parts[1] : 'daily';
     return { name: 'shenlun', xc: 'current', sl };
   }
   if (parts[0] === 'practice') return { name: 'practice', xc: 'current', sl: 'daily' };
@@ -1115,7 +1115,7 @@ async function fetchLibrary(force = false) {
     const res = await fetch(apiUrl('/api/library'));
     if (!res.ok) throw new Error('专题资料加载失败');
     const lib = await res.json();
-    if (!lib.annual || !lib.topics || !lib.lecture || !lib.cases || !lib.politics) throw new Error('专题资料格式不完整');
+    if (!lib.annual || !lib.topics || !lib.lecture || !lib.cases || !lib.politics || !lib.normative) throw new Error('专题资料格式不完整');
     state.library = lib;
     state.libraryError = false;
     return lib;
@@ -1259,13 +1259,71 @@ function essayCard(item, index) {
   </article>`;
 }
 
+function dailyNormativeItems() {
+  const normative = state.library?.normative;
+  const items = normative?.items || [];
+  if (!items.length) return [];
+  const offset = daysBetween('2026-12-31', state.data.date);
+  const start = ((offset * 5) % items.length + items.length) % items.length;
+  return Array.from({ length: Math.min(5, items.length) }, (_, index) => items[(start + index) % items.length]);
+}
+
+function normativeDailyCard(item) {
+  return `<article class="study-card normative-card">
+    <div class="card-top"><span class="meta-line"><span class="tag tag-muted">第 ${item.period} 期</span><span>第 ${item.number} 题</span></span></div>
+    <p class="summary-text">${esc(item.scenario)}</p>
+    ${detailBlock(item.id, '看规范词', `<p class="normative-answer">${esc(item.answer)}</p>`)}
+    <footer class="card-foot"><span class="foot-note">先自己概括，再对照规范表达</span><div class="card-actions">${readChip(item.id, '我记住了', '已掌握')}</div></footer>
+  </article>`;
+}
+
+function normativeLibraryView() {
+  const normative = state.library.normative;
+  const items = normative.items || [];
+  const daily = dailyNormativeItems();
+  const dailyRead = daily.filter((item) => isRead(item.id)).length;
+  const grouped = new Map();
+  for (const item of items) {
+    if (!grouped.has(item.period)) grouped.set(item.period, []);
+    grouped.get(item.period).push(item);
+  }
+  const periodHtml = normative.periods.map((period) => {
+    const list = grouped.get(period.period) || [];
+    return `<details class="lecture-section">
+      <summary><span>${esc(period.title)}</span><small>${list.length} 条 · 点击展开</small></summary>
+      <div class="lecture-body"><div class="normative-list">${list.map((item) => `<div class="normative-row">
+        <span class="normative-row-no">${item.number}</span>
+        <div><strong class="normative-term">${esc(item.answer)}</strong><p>${esc(item.scenario)}</p></div>
+      </div>`).join('')}</div></div>
+    </details>`;
+  }).join('');
+  const countermeasures = normative.countermeasures;
+  const counterHtml = countermeasures.categories.map((category) => `<details class="lecture-section">
+    <summary><span>${esc(category.name)}</span><small>${category.items.length} 条对策 · 点击展开</small></summary>
+    <div class="lecture-body"><div class="normative-list">${category.items.map((item) => `<div class="normative-row">
+      <span class="normative-row-no">${item.number}</span>
+      <div><span class="normative-scene">适用场景：${esc(item.scenario)}</span><p>${esc(item.measure)}</p></div>
+    </div>`).join('')}</div></div>
+  </details>`).join('');
+  return `<div class="module-intro"><span class="module-badge">范</span><div><strong>申论规范词积累</strong><p>整理自飞扬申论课堂 16 期规范词（答案版＋练习版）及《常用对策总结》，共 ${items.length} 条规范词、12 类 ${countermeasures.itemCount} 条常用对策。每天轮换 5 个，先自己概括，再看规范表达。</p></div></div>
+    <div class="section-head normative-head"><div><span class="eyebrow">DAILY FIVE</span><h2>今日 5 个规范词</h2></div><span class="section-note">${shortDate(state.data.date)} · 已掌握 ${dailyRead}/${daily.length}</span></div>
+    <div class="normative-daily-list">${daily.map(normativeDailyCard).join('')}</div>
+    <div class="section-head normative-head"><div><span class="eyebrow">NORMATIVE WORDS</span><h2>规范词积累 · 16 期</h2></div><span class="section-note">按资料顺序展开，共 ${items.length} 条</span></div>
+    <div class="lecture-sections normative-periods">${periodHtml}</div>
+    <div class="section-head normative-head"><div><span class="eyebrow">COUNTERMEASURES</span><h2>常用对策总结 · 12 类</h2></div><span class="section-note">共 ${countermeasures.itemCount} 条具体做法</span></div>
+    <div class="lecture-sections normative-periods">${counterHtml}</div>
+    <div class="source-strip"><div><span class="eyebrow">SOURCE</span><p>内容整理自你提供的飞扬申论课堂 16 期规范词 PDF 与《常用对策总结.xlsx》，仅用于个人学习。规范词答案与练习版已逐条核对，常用对策按原表 12 类分类展示。</p></div></div>`;
+}
+
 function shenlunView() {
   const data = state.data;
   const tab = state.route.sl || 'daily';
   const topicCount = state.library?.topics?.topics?.length || 0;
   const caseCount = state.library?.counts?.cases || 0;
-  const tabs = `<div class="subtabs" role="tablist" aria-label="申论分类" style="--tab-count:3">
+  const normativeCount = state.library?.counts?.normative || 0;
+  const tabs = `<div class="subtabs" role="tablist" aria-label="申论分类" style="--tab-count:4">
     <button class="subtab ${tab === 'daily' ? 'is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'daily'}" data-action="set-sltab" data-tab="daily">每日精读<span>${(data.essays || []).length}</span></button>
+    <button class="subtab ${tab === 'normative' ? 'is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'normative'}" data-action="set-sltab" data-tab="normative">规范词<span>${normativeCount}</span></button>
     <button class="subtab ${tab === 'topics' ? 'is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'topics'}" data-action="set-sltab" data-tab="topics">常考专题<span>${topicCount}</span></button>
     <button class="subtab ${tab === 'cases' ? 'is-active' : ''}" type="button" role="tab" aria-selected="${tab === 'cases'}" data-action="set-sltab" data-tab="cases">案例图谱<span>${caseCount}</span></button>
   </div>`;
@@ -1277,12 +1335,13 @@ function shenlunView() {
       ${topicCards('shenlun')}`
     : libraryUnavailable('申论常考专题');
   const cases = state.library ? casesLibraryView() : libraryUnavailable('申论案例图谱');
+  const normative = state.library ? normativeLibraryView() : libraryUnavailable('申论规范词');
   return `<header class="page-head">
-      <div><span class="eyebrow">SHENLUN · CLOSE READING</span><h1>申论 · 精读人民日报</h1><p>从评论里拆出立意、结构、金句；从专题与案例里积累写作素材。</p></div>
+      <div><span class="eyebrow">SHENLUN · CLOSE READING</span><h1>申论 · 精读与积累</h1><p>从评论里拆出立意、结构、金句；用规范词、常用对策、专题和案例积累写作表达。</p></div>
       <span class="head-stamp" aria-hidden="true">论</span>
     </header>
     ${tabs}
-    ${tab === 'topics' ? topics : tab === 'cases' ? cases : daily}`;
+    ${tab === 'normative' ? normative : tab === 'topics' ? topics : tab === 'cases' ? cases : daily}`;
 }
 
 function annualLibraryView() {
@@ -2226,7 +2285,7 @@ async function handleClick(event) {
     case 'set-sltab':
       if (state.route.name === 'shenlun') {
         const tab = target.dataset.tab;
-        location.hash = tab === 'topics' ? '#/shenlun/topics' : tab === 'cases' ? '#/shenlun/cases' : '#/shenlun';
+        location.hash = tab === 'topics' ? '#/shenlun/topics' : tab === 'cases' ? '#/shenlun/cases' : tab === 'normative' ? '#/shenlun/normative' : '#/shenlun';
       }
       break;
     case 'set-annual-month':

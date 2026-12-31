@@ -20,6 +20,7 @@ const BANK_FILES = {
   cases: 'cases.json',
   questions: 'questions.json',
   politics: 'politics.json',
+  normative: 'normative.json',
 };
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -128,7 +129,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { ok: true, today: shanghaiDate(), days: await archiveList() });
   }
   if (req.method === 'GET' && pathname === '/api/library') {
-    const [annual, topics, lecture, cases, idioms, words, commonSense, politics] = await Promise.all([
+    const [annual, topics, lecture, cases, idioms, words, commonSense, politics, normative] = await Promise.all([
       readBank('annual'),
       readBank('topics'),
       readBank('lecture'),
@@ -137,6 +138,7 @@ async function handleApi(req, res, url) {
       readBank('words'),
       readBank('common-sense'),
       readBank('politics'),
+      readBank('normative'),
     ]);
     return sendJson(res, 200, {
       annual,
@@ -144,11 +146,13 @@ async function handleApi(req, res, url) {
       lecture,
       cases,
       politics,
+      normative,
       counts: {
         idioms: idioms?.length || 0,
         words: words?.length || 0,
         commonSense: commonSense?.length || 0,
         politics: politics?.documents?.length || 0,
+        normative: normative?.items?.length || 0,
         cases: cases?.chapters?.reduce((sum, chapter) => sum + chapter.sections.reduce((sectionSum, section) => sectionSum + section.cases.length, 0), 0) || 0,
       },
     });

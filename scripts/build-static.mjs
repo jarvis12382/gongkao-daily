@@ -19,6 +19,7 @@ const BANK_FILES = {
   cases: 'cases.json',
   questions: 'questions.json',
   politics: 'politics.json',
+  normative: 'normative.json',
 };
 const readJson = async (file) => JSON.parse(await fs.readFile(file, 'utf8'));
 
@@ -69,11 +70,13 @@ const library = {
   lecture: banks.lecture,
   cases,
   politics: banks.politics,
+  normative: banks.normative,
   counts: {
     idioms: banks.idioms.length,
     words: banks.words.length,
     commonSense: banks['common-sense'].length,
     politics: banks.politics.documents.length,
+    normative: banks.normative.items.length,
     cases:
       cases?.chapters?.reduce(
         (sum, chapter) => sum + chapter.sections.reduce((sectionSum, section) => sectionSum + section.cases.length, 0),
