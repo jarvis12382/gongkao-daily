@@ -1,5 +1,5 @@
 const STORE_KEY = 'gongkao-daily-v1';
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const STATIC_MODE = window.__GK_STATIC__ === true;
 const AUTH_CONFIG = (() => {
   const config = window.__GK_AUTH__ || {};
@@ -37,6 +37,7 @@ const XC_TABS = [
   { key: 'common', label: '常识判断' },
   { key: 'lecture', label: '常识讲义' },
 ];
+const PRACTICE_TYPE_LABELS = { idiom: '成语', word: '实词', current: '时政', common: '常识' };
 const WEEK_SHORT = ['日', '一', '二', '三', '四', '五', '六'];
 const THEMES = [
   { key: 'paper', label: '纸张' },
@@ -78,10 +79,6 @@ const SOURCE_LINKS = {
   gov: 'https://www.gov.cn/zhengce/zuixin/',
   people: 'http://opinion.people.com.cn/GB/8213/49160/index.html',
   idiomRepo: 'https://github.com/daiwd233/GongKaoLearn',
-  fenbi: 'https://www.fenbi.com/',
-  fenbiIdioms: 'https://www.fenbi.com/page/fenxiaozixundetail/15/58/434398938293248',
-  fenbiCommon1: 'https://www.fenbi.com/page/fenxiaozixundetail/29/58/439669124524032',
-  fenbiCommon2: 'https://www.fenbi.com/page/fenxiaozixundetail/31/58/429008354566144',
 };
 
 const state = {
@@ -1187,43 +1184,33 @@ function practiceView() {
   } else if (!data) {
     body = '<div class="archive-loading">正在加载题库…</div>';
   } else {
-    const cards = [
-      {
-        key: 'idioms', badge: '语', kicker: 'IDIOM CLICK', title: '成语刷题',
-        count: data.idioms?.length || 0,
-        desc: '从粉笔公开文章整理的真题例句中挖空，每轮随机抽取 10 道，选词后即时看释义。',
-        meta: '真题例句改编 · 干扰项为学习补充',
-      },
-      {
-        key: 'common', badge: '识', kicker: 'COMMON SENSE', title: '常识历年真题',
-        count: data.common?.length || 0,
-        desc: '来自粉笔公开常识文章中的历年国考、省考真题，保留原题、答案和解析，已去重。',
-        meta: '历年真题 · 覆盖国考 / 省考 / 联考',
-      },
-      {
-        key: 'commonPractice', badge: '练', kicker: 'EXTRA PRACTICE', title: '常识专项练习',
-        count: data.commonPractice?.length || 0,
-        desc: '基于四海常识讲义速记考点生成的核心考点匹配题，适合刷真题前热身。',
-        meta: '非真题 · 专项练习',
-      },
-    ].map((card) => `<article class="practice-card">
-      <div class="practice-top"><span class="module-badge">${card.badge}</span><span class="eyebrow">${card.kicker}</span></div>
-      <h2>${card.title}</h2>
-      <p>${card.desc}</p>
-      <div class="practice-count"><strong>${card.count}</strong><span>道可练</span><small>${card.key === 'common' ? '每轮全部' : '每轮 10 道'}</small></div>
-      <div class="practice-meta">${esc(card.meta)}</div>
-      <button class="btn btn-primary" type="button" data-action="start-practice" data-bank="${card.key}" ${card.count ? '' : 'disabled'}>${icon('play', 17)} 开始刷题</button>
-    </article>`).join('');
-    body = `<div class="practice-grid">${cards}</div>
-      <div class="practice-note">${icon('target', 17)} 答错自动进入“我的学习 · 错题本”；登录账号后会随学习记录同步。</div>`;
+    const questions = data.questions || [];
+    const badges = { idiom: '成', word: '词', current: '时', common: '识' };
+    const kickers = { idiom: 'IDIOM', word: 'WORD', current: 'CURRENT AFFAIRS', common: 'COMMON SENSE' };
+    const withAnswer = questions.filter((item) => Number.isInteger(item.correct)).length;
+    const cards = (data.categories || []).map((category) => {
+      const pool = questions.filter((item) => item.category === category.key);
+      const answerCount = pool.filter((item) => Number.isInteger(item.correct)).length;
+      return `<article class="practice-card">
+        <div class="practice-top"><span class="module-badge">${badges[category.key] || '题'}</span><span class="eyebrow">${kickers[category.key] || 'PRACTICE'}</span></div>
+        <h2>${esc(category.label)}</h2>
+        <p>${esc(category.description)}</p>
+        <div class="practice-count"><strong>${pool.length}</strong><span>道可练</span><small>每轮 10 道</small></div>
+        <div class="practice-meta">有参考答案 ${answerCount} / ${pool.length}</div>
+        <button class="btn btn-primary" type="button" data-action="start-practice" data-bank="${esc(category.key)}" ${pool.length ? '' : 'disabled'}>${icon('play', 17)} 开始刷题</button>
+      </article>`;
+    }).join('');
+    body = `<div class="practice-summary"><span>${data.exams?.length || 6} 套陕西省考行测真题</span><span>共 ${questions.length} 题</span><span>有参考答案 ${withAnswer} 题</span></div>
+      <div class="practice-grid">${cards}</div>
+      <div class="practice-note">${icon('target', 17)} 答错会自动进入“我的学习 · 错题本”；答案暂缺的题不计入正确率，也不会进入错题本。登录账号后会随学习记录同步。</div>`;
   }
   return `<header class="page-head">
-      <div><span class="eyebrow">PRACTICE · PAST EXAMS</span><h1>刷题 · 真题演练</h1><p>用真题例句和历年真题，把记住的词真正用起来。</p></div>
+      <div><span class="eyebrow">PRACTICE · SHAANXI</span><h1>刷题 · 陕西行测真题</h1><p>2021—2026 年陕西省考，只保留成语、实词、时政、常识四类题。</p></div>
       <span class="head-stamp" aria-hidden="true">刷</span>
     </header>
-    <div class="module-intro"><span class="module-badge">刷</span><div><strong>先刷题，再回看</strong><p>成语题采用粉笔公开文章的真题例句挖空；常识题采用公开文章中的历年真题。题目均保留来源，可点开原文核对。</p></div></div>
+    <div class="module-intro"><span class="module-badge">刷</span><div><strong>分类刷真题</strong><p>已删除原来的刷题题库，改为你提供的 6 套陕西省考行测真题。按成语、实词、时政、常识分类，每轮随机 10 道；题干与选项均保留原题内容。</p></div></div>
     ${body}
-    <div class="source-strip"><div><span class="eyebrow">SOURCE</span><p>题目内容来自粉笔公开文章，版权归粉笔及原作者所有，仅供个人学习，不用于商业用途。成语干扰项和常识专项练习为补充内容，分别标注为“真题例句改编”和“非真题”。</p></div><div class="source-practice-links"><a class="text-btn" href="${SOURCE_LINKS.fenbiIdioms}" target="_blank" rel="noopener noreferrer">成语原文 ${icon('external', 14)}</a><a class="text-btn" href="${SOURCE_LINKS.fenbiCommon1}" target="_blank" rel="noopener noreferrer">常识文章一 ${icon('external', 14)}</a><a class="text-btn" href="${SOURCE_LINKS.fenbiCommon2}" target="_blank" rel="noopener noreferrer">常识文章二 ${icon('external', 14)}</a></div></div>`;
+    <div class="source-strip"><div><span class="eyebrow">SOURCE</span><p>题目为 2021—2026 年陕西省公务员录用考试《行测》（网友回忆版），仅保留成语、实词、时政、常识四类。当前 2021、2025、2026 年有参考答案；2022—2024 年答案暂缺。按你的要求暂不添加解析。</p></div></div>`;
 }
 
 async function ensurePracticeBank(force = false) {
@@ -1236,7 +1223,7 @@ async function ensurePracticeBank(force = false) {
     const res = await fetch(apiUrl('/api/banks/questions', { fresh: force }));
     if (!res.ok) throw new Error('题库加载失败');
     const data = await res.json();
-    if (!Array.isArray(data.idioms) || !Array.isArray(data.common)) throw new Error('题库格式不完整');
+    if (!Array.isArray(data.questions) || !Array.isArray(data.categories)) throw new Error('题库格式不完整');
     state.practice.data = data;
   } catch (error) {
     state.practice.error = error.message || '题库加载失败';
@@ -1642,13 +1629,13 @@ function startQuiz() {
 
 async function startPracticeQuiz(bankKey) {
   if (!state.practice.data) await ensurePracticeBank();
-  const bank = state.practice.data?.[bankKey];
-  if (!Array.isArray(bank) || !bank.length) {
+  const pool = (state.practice.data?.questions || []).filter((question) => question.category === bankKey);
+  if (!pool.length) {
     toast('这个题库暂时没有题目');
     return;
   }
-  const limit = bankKey === 'common' ? bank.length : Math.min(10, bank.length);
-  const picked = bank.length <= limit ? [...bank] : [...bank].sort(() => Math.random() - 0.5).slice(0, limit);
+  const limit = Math.min(10, pool.length);
+  const picked = pool.length <= limit ? [...pool] : [...pool].sort(() => Math.random() - 0.5).slice(0, limit);
   state.quiz = {
     questions: picked.map((question) => ({ ...question, options: [...question.options] })),
     index: 0,
@@ -1667,17 +1654,18 @@ function answerQuiz(optionIndex) {
   const question = quiz.questions[quiz.index];
   if (optionIndex < 0 || optionIndex >= question.options.length) return;
   quiz.selected = optionIndex;
-  const correct = optionIndex === question.correct;
-  quiz.results[question.id] = correct ? 1 : 0;
-  if (quiz.source !== 'practice') {
+  const gradable = Number.isInteger(question.correct);
+  const correct = gradable && optionIndex === question.correct;
+  quiz.results[question.id] = gradable ? (correct ? 1 : 0) : -1;
+  if (quiz.source !== 'practice' && gradable) {
     const day = dayState(state.data.date, true);
     day.quiz ||= { correct: 0, total: 0 };
     day.quiz.total += 1;
     if (correct) day.quiz.correct += 1;
   }
-  if (correct) {
+  if (gradable && correct) {
     delete state.store.mistakes[question.id];
-  } else {
+  } else if (gradable) {
     state.store.mistakes[question.id] = {
       date: state.data.date,
       prompt: question.prompt,
@@ -1708,34 +1696,53 @@ function quizOverlay() {
   if (!quiz) return '';
   const isPractice = quiz.source === 'practice';
   if (quiz.finished) {
-    const wrong = quiz.questions.filter((q) => quiz.results[q.id] === 0);
-    const correctCount = Object.values(quiz.results).filter((value) => value === 1).length;
+    const gradable = quiz.questions.filter((q) => Number.isInteger(q.correct));
+    const missing = quiz.questions.length - gradable.length;
+    const wrong = gradable.filter((q) => quiz.results[q.id] === 0);
+    const correctCount = gradable.filter((q) => quiz.results[q.id] === 1).length;
     const answeredCount = Object.keys(quiz.results).length;
-    const score = quiz.questions.length ? Math.round((correctCount / quiz.questions.length) * 100) : 0;
+    const score = gradable.length ? Math.round((correctCount / gradable.length) * 100) : null;
+    const resultLine = missing
+      ? `共 ${quiz.questions.length} 题，答对 ${correctCount} 题，已答 ${answeredCount} 题；其中 ${missing} 题答案暂缺，未计入正确率。`
+      : `共 ${quiz.questions.length} 题，答对 ${correctCount} 题，已答 ${answeredCount} 题。`;
     return `<div class="overlay modal-overlay">
       <div class="overlay-scrim" data-action="quiz-close"></div>
       <section class="modal quiz-modal" role="dialog" aria-modal="true" aria-labelledby="quizTitle">
         <header class="modal-head"><div><span class="eyebrow">${isPractice ? 'PRACTICE RESULT' : 'DAILY QUIZ'}</span><h2 id="quizTitle">${isPractice ? '刷题结果' : '今日小测结果'}</h2></div><button class="icon-btn" type="button" data-action="quiz-close" aria-label="关闭">${icon('close', 20)}</button></header>
-        <div class="quiz-result"><div class="score-ring" style="--p:${score}"><strong>${score}</strong><span>分</span></div><div><p>共 ${quiz.questions.length} 题，答对 ${correctCount} 题，已答 ${answeredCount} 题。</p><p class="muted">${wrong.length ? '错题已自动收进“我的学习 · 错题本”。' : isPractice ? '本轮全部答对，继续保持。' : '全部答对，今天的状态很不错。'}</p></div></div>
+        <div class="quiz-result"><div class="score-ring" style="--p:${score ?? 0}"><strong>${score === null ? '—' : score}</strong><span>${score === null ? '' : '分'}</span></div><div><p>${resultLine}</p><p class="muted">${wrong.length ? '错题已自动收进“我的学习 · 错题本”。' : gradable.length ? isPractice ? '本轮全部答对，继续保持。' : '全部答对，今天的状态很不错。' : '本轮题目暂无参考答案，已记录你的作答。'}</p></div></div>
         ${wrong.length ? `<div class="wrong-list">${wrong.map((q) => `<div class="wrong-item"><b>${esc(q.prompt)}</b><p>正确答案：${esc(q.options[q.correct])}</p></div>`).join('')}</div>` : ''}
         <div class="modal-actions"><button class="btn btn-outline" type="button" data-action="quiz-retry">再测一次</button><button class="btn btn-primary" type="button" data-action="quiz-close">完成</button></div>
       </section>
     </div>`;
   }
   const question = quiz.questions[quiz.index];
-  const typeLabel = question.type === 'idiom' ? '成语' : '常识';
+  const gradable = Number.isInteger(question.correct);
+  const typeLabel = PRACTICE_TYPE_LABELS[question.type] || '常识';
   const optionButtons = question.options.map((option, index) => {
     let cls = '';
     if (quiz.selected !== null) {
-      if (index === question.correct) cls = 'is-correct';
-      else if (index === quiz.selected) cls = 'is-wrong';
-      else cls = 'is-dim';
+      if (gradable) {
+        if (index === question.correct) cls = 'is-correct';
+        else if (index === quiz.selected) cls = 'is-wrong';
+        else cls = 'is-dim';
+      } else if (index === quiz.selected) {
+        cls = 'is-selected';
+      }
     }
     return `<button class="quiz-option ${cls}" type="button" data-action="quiz-answer" data-index="${index}" ${quiz.selected !== null ? 'disabled' : ''}>
-      <span class="option-letter">${String.fromCharCode(65 + index)}</span><span class="option-text">${esc(option)}</span>${quiz.selected !== null && index === question.correct ? icon('check', 18) : ''}
+      <span class="option-letter">${String.fromCharCode(65 + index)}</span><span class="option-text">${esc(option)}</span>${gradable && quiz.selected !== null && index === question.correct ? icon('check', 18) : ''}
     </button>`;
   }).join('');
-  const explanation = quiz.selected === null ? '' : `<div class="quiz-explain ${quiz.selected === question.correct ? 'is-correct' : ''}"><b>${quiz.selected === question.correct ? '回答正确' : '再记一遍'}</b><p>${esc(question.explain).replace(/\n/g, '<br>')}</p></div>`;
+  let explanation = '';
+  if (quiz.selected !== null) {
+    if (!gradable) {
+      explanation = `<div class="quiz-explain"><b>已作答</b><p>本题参考答案暂缺，已记录你的选择。</p></div>`;
+    } else {
+      const isCorrect = quiz.selected === question.correct;
+      const detail = question.explain ? esc(question.explain).replace(/\n/g, '<br>') : `参考答案：${esc(question.options[question.correct])}`;
+      explanation = `<div class="quiz-explain ${isCorrect ? 'is-correct' : ''}"><b>${isCorrect ? '回答正确' : '再记一遍'}</b><p>${detail}</p></div>`;
+    }
+  }
   return `<div class="overlay modal-overlay">
     <div class="overlay-scrim" data-action="quiz-close"></div>
     <section class="modal quiz-modal" role="dialog" aria-modal="true" aria-labelledby="quizTitle">
@@ -1986,11 +1993,9 @@ function meView() {
         <a href="${SOURCE_LINKS.people}" target="_blank" rel="noopener noreferrer">人民网 · 人民日报重要言论库 ${icon('external', 14)}</a>
         <a href="${SOURCE_LINKS.sihai}" target="_blank" rel="noopener noreferrer">四海公考官网 ${icon('external', 14)}</a>
         <a href="${SOURCE_LINKS.sihaiApp}" target="_blank" rel="noopener noreferrer">四海公考 APP 下载 ${icon('external', 14)}</a>
-        <a href="${SOURCE_LINKS.fenbiIdioms}" target="_blank" rel="noopener noreferrer">粉笔 · 成语真题例句 ${icon('external', 14)}</a>
-        <a href="${SOURCE_LINKS.fenbiCommon1}" target="_blank" rel="noopener noreferrer">粉笔 · 常识判断秒杀技巧 ${icon('external', 14)}</a>
         <a href="${SOURCE_LINKS.idiomRepo}" target="_blank" rel="noopener noreferrer">公开词表补充来源（开源） ${icon('external', 14)}</a>
       </div>
-      <p class="panel-copy">公考日课是个人学习工具，与四海公考、粉笔均无隶属关系。你提供的花生十三《高频1000词记忆版（黑白）》、三份四海 PDF 与《2027飞扬申论案例图谱》已整理为学习内容；刷题内容来自粉笔公开文章，仅用于个人学习，请勿二次传播或商用；应用不会主动抓取付费课程。时政、申论及 2026 年度时政资料来自公开权威来源，版权归原作者及媒体所有。</p>
+      <p class="panel-copy">公考日课是个人学习工具，与四海公考、粉笔、飞扬申论课堂均无隶属关系。你提供的花生十三《高频1000词记忆版（黑白）》、四海 PDF、政治理论与申论规范词资料、《2027飞扬申论案例图谱》及 6 套陕西省考行测 PDF 已整理为学习内容，仅用于个人学习，请勿二次传播或商用。刷题题目仅收录成语、实词、时政、常识四类，答案与解析未完整收录；应用不会主动抓取付费课程。时政、申论及 2026 年度时政资料来自公开权威来源，版权归原作者及媒体所有。</p>
       <div class="sources-foot"><span>公考日课 v${VERSION} · 本机学习数据</span><button class="text-btn danger" type="button" data-action="clear-progress">清除本机学习记录</button></div>
     </section>`;
 }

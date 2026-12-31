@@ -33,26 +33,46 @@ test('离线词库完整且可用于每日轮换', async () => {
   }
 });
 
-test('成语与常识刷题题库完整、可作答', async () => {
-  const questions = await readJson('data', 'banks', 'questions.json');
-  assert.equal(questions.idioms.length, 84);
-  assert.equal(questions.common.length, 9);
-  assert.equal(questions.commonPractice.length, 60);
-  assert.equal(new Set(questions.common.map((item) => item.prompt)).size, 9, '常识真题重复');
-  assert.equal(questions.commonPractice.every((item) => item.sourceKind === '非真题专项练习'), true);
-  assert.ok(questions.sources.every((item) => /fenbi\.com/.test(item.url)));
-  for (const group of ['idioms', 'common', 'commonPractice']) {
-    for (const item of questions[group]) {
-      assert.ok(item.id && item.prompt && item.explain && item.source && item.sourceUrl, `题目字段缺失：${group}`);
-      assert.equal(item.options.length, 4, `选项数量错误：${item.id}`);
-      assert.equal(new Set(item.options).size, 4, `选项重复：${item.id}`);
-      assert.ok(item.correct >= 0 && item.correct < 4, `答案索引错误：${item.id}`);
-    }
+test('陕西行测刷题题库：6 套、四类、240 题', async () => {
+  const bank = await readJson('data', 'banks', 'questions.json');
+  assert.equal(bank.version, 2, '题库格式版本错误');
+  assert.deepEqual(
+    bank.categories.map((item) => item.key),
+    ['idiom', 'word', 'current', 'common'],
+    '分类必须只有成语、实词、时政、常识四类',
+  );
+  assert.equal(bank.exams.length, 6, '套数错误');
+  assert.deepEqual(bank.exams.map((item) => item.year), [2021, 2022, 2023, 2024, 2025, 2026], '年份不完整');
+  assert.equal(bank.questions.length, 240, '总题数错误');
+  for (const key of ['idioms', 'common', 'commonPractice', 'sources']) {
+    assert.ok(!(key in bank), `残留旧题库字段：${key}`);
   }
-  for (const item of questions.idioms) {
-    assert.ok(item.prompt.includes('________'), `成语题干缺少横线：${item.id}`);
-    assert.equal(item.options[item.correct].length, 4, `成语答案字数错误：${item.id}`);
+
+  const expected = { idiom: 43, word: 67, current: 30, common: 100 };
+  for (const [category, count] of Object.entries(expected)) {
+    assert.equal(bank.questions.filter((item) => item.category === category).length, count, `分类数量错误：${category}`);
   }
+  assert.equal(new Set(bank.questions.map((item) => item.id)).size, 240, '题目 ID 重复');
+  for (const item of bank.questions) {
+    assert.ok(item.id && item.prompt && item.source && item.sourceFile, `题目字段缺失：${item.id}`);
+    assert.equal(item.type, item.category, `题型与分类不一致：${item.id}`);
+    assert.ok(item.explain === '', `按要求暂不添加解析：${item.id}`);
+    assert.equal(item.options.length, 4, `选项数量错误：${item.id}`);
+    assert.equal(new Set(item.options).size, 4, `选项重复：${item.id}`);
+    assert.ok(item.options.every((option) => typeof option === 'string' && option.trim()), `选项为空：${item.id}`);
+    assert.ok(item.correct === null || (Number.isInteger(item.correct) && item.correct >= 0 && item.correct < 4), `答案索引错误：${item.id}`);
+  }
+  assert.equal(bank.questions.filter((item) => Number.isInteger(item.correct)).length, 120, '有答案题数错误');
+  const noAnswerYears = new Set([2022, 2023, 2024]);
+  for (const year of [2021, 2025, 2026]) {
+    const items = bank.questions.filter((item) => item.year === year);
+    assert.ok(items.length > 0 && items.every((item) => Number.isInteger(item.correct)), `${year} 年应全部有参考答案`);
+  }
+  for (const item of bank.questions) {
+    if (noAnswerYears.has(item.year)) assert.equal(item.correct, null, `${item.year} 年不应有答案：${item.id}`);
+  }
+  const known = new Set(['idiom', 'word', 'current', 'common']);
+  assert.ok(bank.questions.every((item) => known.has(item.category)), '出现四类之外的题目');
 });
 
 test('政治理论背诵清单 22 份、771 条完整', async () => {
